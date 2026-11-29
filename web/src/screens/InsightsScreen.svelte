@@ -109,13 +109,13 @@
   {#if snapshot.phase && snapshot.symptomPatterns.length > 0}
     <section class="surface-card history-card" aria-label="Symptom patterns for the current cycle day">
       <p class="eyebrow">SYMPTOM PATTERNS · CYCLE DAY {snapshot.phase.cycleDay}</p>
-      <p class="section-description">Likelihood based on your saved check-ins recorded on this cycle day across your tracked history.</p>
+      <p class="section-description">Estimated likelihood from your saved check-ins. Only symptoms you logged on this cycle day are shown.</p>
       <div class="recorded-dates">
         {#each snapshot.symptomPatterns as pattern (pattern.code)}
           <div class="recorded-date">
             <span>{pattern.label}</span>
             <strong>{Math.round(pattern.probability * 100)}%</strong>
-            <span class="insight-footnote">{pattern.observationsUsed} check-ins</span>
+            <span class="insight-footnote">{pattern.observationsUsed} {pattern.observationsUsed === 1 ? "check-in" : "check-ins"} on this cycle day</span>
           </div>
         {/each}
       </div>
