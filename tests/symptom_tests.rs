@@ -40,3 +40,19 @@ fn symptom_probability_partially_pools_sparse_cycle_day_observations() {
 fn symptom_probability_is_unknown_without_observations() {
     assert!(probability_on_cycle_day(&[], 22).is_none());
 }
+
+#[test]
+fn symptom_probability_is_not_reported_when_target_day_has_no_symptoms() {
+    let history = [
+        SymptomObservation {
+            cycle_day: 22,
+            occurred: false,
+        },
+        SymptomObservation {
+            cycle_day: 23,
+            occurred: true,
+        },
+    ];
+
+    assert!(probability_on_cycle_day(&history, 22).is_none());
+}
