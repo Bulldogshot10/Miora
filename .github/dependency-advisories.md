@@ -1,6 +1,6 @@
 # Dependency advisory register
 
-Last reviewed: 2026-11-22
+Last reviewed: 2026-11-29
 
 This register records active advisories still present in the committed lockfiles. CI fails on every active high or critical npm advisory across the complete dependency graph and on actionable RustSec findings for the Android target. The two unmaintained Rust build-tool advisories below are explicitly ignored; they are not security fixes.
 
@@ -16,3 +16,13 @@ GitHub advisory GHSA-fc5q-39xc-vjpf for `picomatch` was withdrawn on 2026-11-18 
 The `url` 2.5.8 dependency affected by RUSTSEC-2026-0592 was upgraded to 2.5.9 in `web/src-tauri/Cargo.lock`; the advisory's fixed version begins at 2.5.9. Re-check with `cargo audit` whenever Tauri's dependency graph or either Rust lockfile changes. The Rust lockfiles were also checked against ZIP advisories RUSTSEC-2026-0546 and RUSTSEC-2026-0548 and the `libz-sys` advisory RUSTSEC-2026-0544: neither `zip` nor `libz-sys` is present in either `Cargo.lock` or `web/src-tauri/Cargo.lock` at the review date.
 
 A clean audit result means there are no unapproved findings in the scoped dependency set. It does not mean the upstream advisories in this register have disappeared. Remove entries only after the lockfile no longer contains the affected dependency or a patched release is verified.
+
+## Resolved during the 2026-11-29 review
+
+| Finding | Evidence | Resolution |
+|---|---|---|
+| [RUSTSEC-2026-0594](https://rustsec.org/advisories/RUSTSEC-2026-0594.html) | `cookie` 0.18.2 in `web/src-tauri/Cargo.lock`; patched release is 0.18.3 or later | Updated the committed lockfile to `cookie` 0.18.3 in commit `e041d58`. The Rust dependency audit passed on that commit. |
+| GitGuardian keystore-password alert | The historical value was used only to password-protect a temporary CI smoke-test keystore generated under the GitHub runner's temporary directory. The keystore itself was not committed or uploaded as a workflow artifact. | The CI workflow now generates a fresh random 256-bit password for each run (commit `1155ca3`). The old literal remains in an earlier Git commit, so history-aware scanners may continue to identify that historical occurrence. The connected GitHub API does not expose repository Actions secret values, so production signing-secret reuse cannot be verified from this review. |
+
+The current source scan found no committed keystore, private-key block, GitHub personal-access-token pattern, AWS access-key pattern, or hard-coded production signing password. The production release workflow requires `ANDROID_KEY_BASE64`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` from repository Actions secrets; those values are never read or printed by the release workflow.
+
