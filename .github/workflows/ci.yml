@@ -520,7 +520,8 @@ jobs:
           umask 077
           export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/miora-ci-release.jks"
           export ANDROID_KEY_ALIAS="miora-ci"
-          export ANDROID_KEY_PASSWORD="Miora-CI-Release-Only-2026"
+          ANDROID_KEY_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          export ANDROID_KEY_PASSWORD
           export ANDROID_KEY_STORE_PASSWORD="$ANDROID_KEY_PASSWORD"
           keytool -genkeypair -noprompt \
             -keystore "$ANDROID_KEYSTORE_PATH" \
