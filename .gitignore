@@ -13,3 +13,7 @@
 # Tauri generated Android/iOS projects and build output
 /web/src-tauri/gen/
 /web/src-tauri/target/
+# Android signing material: never commit release keystores or generated credentials
+*.jks
+*.keystore
+keystore.properties
