@@ -27,6 +27,11 @@ pub fn probability_on_cycle_day(
         .collect();
 
     let matching_successes = matching.iter().filter(|occurred| **occurred).count();
+    // An empty symptom selection is a negative observation, not a symptom pattern.
+    // Keep it in the denominator, but do not surface a modeled prior as a reported symptom.
+    if matching_successes == 0 {
+        return None;
+    }
     let other_successes = other.iter().filter(|occurred| **occurred).count();
 
     hierarchical_binary_probability(
