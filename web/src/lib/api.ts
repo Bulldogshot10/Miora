@@ -375,6 +375,9 @@ function buildSymptomPatterns(
 
     const other = cycleObservations.filter((entry) => entry.cycleDay !== targetCycleDay);
     const matchingSuccesses = matching.filter((entry) => entry.symptoms.has(code)).length;
+    // Empty check-ins are negative observations, not reported symptoms.
+    // Do not show a prior-only estimate as though this symptom was logged.
+    if (matchingSuccesses === 0) return [];
     const otherSuccesses = other.filter((entry) => entry.symptoms.has(code)).length;
     const otherRate = (otherSuccesses + 1) / (other.length + 2);
     const alpha = 1 + otherRate * 4;
