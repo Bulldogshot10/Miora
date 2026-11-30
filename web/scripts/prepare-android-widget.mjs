@@ -529,6 +529,36 @@ if (hasGradleLocks) {
 
 let gradle = await readFile(gradlePath, "utf8");
 
+// Tauri 2.12 enables R8 optimization in release builds by default. Keep the
+// Rust release profile optimized, but disable Android R8 for this app: R8's
+// full optimization has caused release-only startup crashes in Tauri apps.
+// Support both the current AGP 9 DSL and the legacy isMinifyEnabled DSL.
+if (releaseBuild) {
+  const modernR8 = /optimization\\s*\\{\\s*enable\\s*=\\s*true\\s*\\}/;
+  const legacyR8 = /isMinifyEnabled\\s*=\\s*true/;
+
+  if (modernR8.test(gradle)) {
+    gradle = gradle.replace(
+      modernR8,
+      "optimization {\\n                enable = false\\n            }",
+    );
+  } else if (legacyR8.test(gradle)) {
+    gradle = gradle.replace(legacyR8, "isMinifyEnabled = false");
+  } else {
+    throw new Error(
+      "Could not find Tauri's enabled release R8 optimization setting; review the generated Gradle template before shipping.",
+    );
+  }
+
+  if (
+    /optimization\\s*\\{\\s*enable\\s*=\\s*true\\s*\\}/.test(gradle) ||
+    /isMinifyEnabled\\s*=\\s*true/.test(gradle)
+  ) {
+    throw new Error("Android release R8 optimization is still enabled.");
+  }
+  console.log("Android release R8 optimization disabled; Rust release optimizations remain enabled.");
+}
+
 function pinAndroidSdkLevel(source, property) {
   const expression = new RegExp("\\b" + property + "\\s*=\\s*(\\d+)");
   const match = source.match(expression);
