@@ -534,13 +534,13 @@ let gradle = await readFile(gradlePath, "utf8");
 // full optimization has caused release-only startup crashes in Tauri apps.
 // Support both the current AGP 9 DSL and the legacy isMinifyEnabled DSL.
 if (releaseBuild) {
-  const modernR8 = /optimization\\s*\\{\\s*enable\\s*=\\s*true\\s*\\}/;
-  const legacyR8 = /isMinifyEnabled\\s*=\\s*true/;
+  const modernR8 = /optimization\s*\{\s*enable\s*=\s*true\s*\}/;
+  const legacyR8 = /isMinifyEnabled\s*=\s*true/;
 
   if (modernR8.test(gradle)) {
     gradle = gradle.replace(
       modernR8,
-      "optimization {\\n                enable = false\\n            }",
+      "optimization {\n                enable = false\n            }",
     );
   } else if (legacyR8.test(gradle)) {
     gradle = gradle.replace(legacyR8, "isMinifyEnabled = false");
@@ -551,8 +551,8 @@ if (releaseBuild) {
   }
 
   if (
-    /optimization\\s*\\{\\s*enable\\s*=\\s*true\\s*\\}/.test(gradle) ||
-    /isMinifyEnabled\\s*=\\s*true/.test(gradle)
+    /optimization\s*\{\s*enable\s*=\s*true\s*\}/.test(gradle) ||
+    /isMinifyEnabled\s*=\s*true/.test(gradle)
   ) {
     throw new Error("Android release R8 optimization is still enabled.");
   }
