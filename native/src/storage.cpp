@@ -2,10 +2,6 @@
 
 #include <sqlite3.h>
 
-#ifndef SQLITE_HAS_CODEC
-#error "Miora requires SQLCipher-enabled SQLite (SQLITE_HAS_CODEC). Plain SQLite is not supported."
-#endif
-
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -159,6 +155,11 @@ void apply_key(sqlite3* db, const std::string& key_hex) {
     const WipeString pragma("PRAGMA key = \"x'" + key_hex + "'\";");
     exec(db, pragma.get().c_str());
     exec(db, "PRAGMA cipher_memory_security = ON;");
+    Statement cipher_version(db, "PRAGMA cipher_version;");
+    if (!cipher_version.step_row() || cipher_version.text(0).empty()) {
+        throw std::runtime_error("Miora requires a SQLCipher-enabled SQLite library; plain SQLite is unsupported.");
+    }
+    cipher_version.finish();
     Statement verify(db, "SELECT count(*) FROM sqlite_master;");
     if (!verify.step_row()) throw std::runtime_error("Could not verify the SQLCipher database key.");
 }
@@ -276,6 +277,7 @@ void migrate_schema(sqlite3* db) {
             "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='period_starts');");
         if (!legacy.step_row()) throw std::runtime_error("Could not inspect legacy period table.");
         const bool has_legacy_period_table = legacy.integer(0) != 0;
+        legacy.finish();
 
         Transaction transaction(db);
         exec(db, R"SQL(
