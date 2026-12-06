@@ -65,6 +65,27 @@ void test_prediction_and_phase() {
     assert(active_bleeding->confidence == 1.0);
 }
 
+void test_rolling_origin_validation() {
+    const std::vector<Date> starts{
+        Date::parse("2026-01-01"),
+        Date::parse("2026-01-29"),
+        Date::parse("2026-02-26"),
+        Date::parse("2026-03-26"),
+        Date::parse("2026-04-23"),
+        Date::parse("2026-05-21")
+    };
+    const auto evaluation = miora::evaluate_rolling_origin(starts);
+    assert(evaluation.has_value());
+    assert(evaluation->censor_age_days == 14U);
+    assert(evaluation->survival.predictions > 0U);
+    assert(evaluation->median_mad_baseline.predictions > 0U);
+    assert(evaluation->survival.interval_coverage >= 0.0);
+    assert(evaluation->survival.interval_coverage <= 1.0);
+    assert(evaluation->survival_mean_pinball_loss >= 0.0);
+    assert(!miora::evaluate_rolling_origin_with(starts, 1U, 14U).has_value());
+    assert(!miora::evaluate_rolling_origin_with(starts, 2U, 0U).has_value());
+}
+
 void test_symptom_model_hides_unreported_days() {
     const std::vector<miora::SymptomObservation> observations{
         {12U, false}, {12U, false}, {13U, true}, {13U, false}
@@ -80,6 +101,7 @@ int main() {
     test_cycle_posterior();
     test_changepoint_weights();
     test_prediction_and_phase();
+    test_rolling_origin_validation();
     test_symptom_model_hides_unreported_days();
     std::cout << "Miora native core tests passed.\n";
 }

@@ -58,7 +58,7 @@ std::optional<Date> json_optional_date(const QJsonValue& value, const char* mess
 }
 
 void validate_backup_document(const QJsonObject& document) {
-    if (document.value(QStringLiteral("format")).toString() != document_format ||
+    if (document.value(QStringLiteral("format")).toString() != QString::fromLatin1(document_format) ||
         document.value(QStringLiteral("version")).toInt(-1) != 1 ||
         !document.value(QStringLiteral("periods")).isArray() ||
         !document.value(QStringLiteral("checkins")).isArray()) {
@@ -370,12 +370,12 @@ QString BackupService::encrypt(const QJsonObject& document, const QString& passp
         {QStringLiteral("format"), QString::fromLatin1(envelope_format)},
         {QStringLiteral("version"), 1},
         {QStringLiteral("kdf"), QJsonObject{
-            {QStringLiteral("algorithm"), "PBKDF2-SHA-256"},
+            {QStringLiteral("algorithm"), QStringLiteral("PBKDF2-SHA-256")},
             {QStringLiteral("iterations"), kdf_iterations},
             {QStringLiteral("salt"), QString::fromLatin1(salt.toBase64())}
         }},
         {QStringLiteral("cipher"), QJsonObject{
-            {QStringLiteral("algorithm"), "AES-256-GCM"},
+            {QStringLiteral("algorithm"), QStringLiteral("AES-256-GCM")},
             {QStringLiteral("iv"), QString::fromLatin1(iv.toBase64())}
         }},
         {QStringLiteral("ciphertext"), QString::fromLatin1(ciphertext.toBase64())}
@@ -401,7 +401,7 @@ QJsonObject BackupService::decrypt(const QString& encrypted_text, const QString&
         invalid_backup("The pasted text is not a valid encrypted backup.");
     }
     const auto envelope = parsed.object();
-    if (envelope.value(QStringLiteral("format")).toString() != envelope_format || envelope.value(QStringLiteral("version")).toInt(-1) != 1) {
+    if (envelope.value(QStringLiteral("format")).toString() != QString::fromLatin1(envelope_format) || envelope.value(QStringLiteral("version")).toInt(-1) != 1) {
         invalid_backup("This encrypted backup format or version is not supported.");
     }
 

@@ -148,6 +148,29 @@ private:
     std::optional<std::uint32_t> confirmed_current_bleeding_days = std::nullopt,
     std::optional<std::uint32_t> observed_bleeding_through_day = std::nullopt);
 
+struct ForecastMetrics {
+    std::size_t predictions{};
+    double interval_coverage{};
+    double nominal_interval_level{};
+    double mean_interval_width_days{};
+    double mean_absolute_median_error_days{};
+    double mean_interval_score{};
+};
+
+struct RollingOriginEvaluation {
+    std::uint32_t censor_age_days{};
+    ForecastMetrics survival;
+    ForecastMetrics median_mad_baseline;
+    double survival_mean_pinball_loss{};
+};
+
+[[nodiscard]] std::optional<RollingOriginEvaluation> evaluate_rolling_origin(
+    const std::vector<Date>& starts);
+[[nodiscard]] std::optional<RollingOriginEvaluation> evaluate_rolling_origin_with(
+    const std::vector<Date>& starts,
+    std::size_t minimum_history_intervals,
+    std::uint32_t censor_age_days);
+
 struct SymptomObservation {
     std::uint32_t cycle_day{};
     bool occurred{};

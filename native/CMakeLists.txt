@@ -8,6 +8,7 @@ option(MIORA_BUILD_BACKUP "Build the Qt/OpenSSL encrypted backup service" OFF)
 add_library(miora_core STATIC
     src/date.cpp
     src/engine.cpp
+    src/validation.cpp
     src/application.cpp
 )
 add_library(Miora::Core ALIAS miora_core)
