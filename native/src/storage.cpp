@@ -242,6 +242,7 @@ void migrate_schema(sqlite3* db) {
     Statement version_query(db, "PRAGMA user_version;");
     if (!version_query.step_row()) throw std::runtime_error("Could not read database schema version.");
     const int version = version_query.integer(0);
+    version_query.finish();
     if (version > latest_schema_version) {
         throw std::runtime_error("Database schema is newer than this version of Miora supports.");
     }
@@ -314,17 +315,18 @@ void set_period_end_in_transaction(sqlite3* db, const Date& start, const Date& e
     previous.bind_text(1, start.to_string());
     if (!previous.step_row()) throw std::runtime_error("The period start date could not be found.");
     const auto previous_observation = optional_date(previous, 0);
+    previous.finish();
     if (previous_observation && end < *previous_observation) {
         throw std::runtime_error("The last bleeding day cannot be earlier than a previously recorded bleeding observation.");
     }
 
     Statement next(db, "SELECT MIN(start_date) FROM periods WHERE start_date > ?1;");
     next.bind_text(1, start.to_string());
-    if (next.step_row()) {
-        const auto next_start = optional_date(next, 0);
-        if (next_start && end >= *next_start) {
-            throw std::runtime_error("The last bleeding day must be before the next recorded period start.");
-        }
+    std::optional<Date> next_start;
+    if (next.step_row()) next_start = optional_date(next, 0);
+    next.finish();
+    if (next_start && end >= *next_start) {
+        throw std::runtime_error("The last bleeding day must be before the next recorded period start.");
     }
 
     Statement update(db, R"SQL(
@@ -344,14 +346,14 @@ Database::Database(Database&& other) noexcept : connection_(std::exchange(other.
 
 Database& Database::operator=(Database&& other) noexcept {
     if (this != &other) {
-        if (connection_) sqlite3_close(connection_);
+        if (connection_) sqlite3_close_v2(connection_);
         connection_ = std::exchange(other.connection_, nullptr);
     }
     return *this;
 }
 
 Database::~Database() {
-    if (connection_) sqlite3_close(connection_);
+    if (connection_) sqlite3_close_v2(connection_);
 }
 
 Database Database::open(const std::string& database_path, std::span<const std::uint8_t> key) {
@@ -367,7 +369,7 @@ Database Database::open(const std::string& database_path, std::span<const std::u
         SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nullptr);
     if (open_result != SQLITE_OK) {
         const std::string detail = db ? sqlite3_errmsg(db) : "Could not allocate SQLite connection.";
-        if (db) sqlite3_close(db);
+        if (db) sqlite3_close_v2(db);
         throw std::runtime_error("Opening SQLCipher database: " + detail);
     }
     sqlite3_busy_timeout(db, 5000);
@@ -377,7 +379,7 @@ Database Database::open(const std::string& database_path, std::span<const std::u
         migrate_schema(db);
         return Database(db);
     } catch (...) {
-        sqlite3_close(db);
+        sqlite3_close_v2(db);
         throw;
     }
 }
@@ -422,6 +424,7 @@ void Repository::report_bleeding_status(
     if (!previous.step_row()) throw std::runtime_error("The period start date could not be found.");
     const auto previous_observation = optional_date(previous, 0);
     const bool end_confirmed = previous.boolean(1);
+    previous.finish();
     if (end_confirmed) throw std::runtime_error("This period has already been marked as finished.");
     if (previous_observation && observation_date < *previous_observation) {
         throw std::runtime_error("The bleeding observation date cannot move backwards.");
@@ -429,11 +432,11 @@ void Repository::report_bleeding_status(
 
     Statement next(db, "SELECT MIN(start_date) FROM periods WHERE start_date > ?1;");
     next.bind_text(1, start.to_string());
-    if (next.step_row()) {
-        const auto next_start = optional_date(next, 0);
-        if (next_start && observation_date >= *next_start) {
-            throw std::runtime_error("The bleeding observation must be before the next recorded period start.");
-        }
+    std::optional<Date> next_start;
+    if (next.step_row()) next_start = optional_date(next, 0);
+    next.finish();
+    if (next_start && observation_date >= *next_start) {
+        throw std::runtime_error("The bleeding observation must be before the next recorded period start.");
     }
 
     Date last_date = observation_date;
