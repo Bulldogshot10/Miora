@@ -1,0 +1,33 @@
+name: Native C++ CI
+
+on:
+  push:
+    branches:
+      - refactor/cpp-native-frontend
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-core:
+    name: Build and test C++20 core
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S native -B build/native -DMIORA_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build/native --parallel 2
+
+      - name: Test
+        run: ctest --test-dir build/native --output-on-failure
