@@ -14,6 +14,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -22,6 +23,22 @@
 
 namespace miora {
 namespace {
+
+std::mutex database_open_mutex;
+
+class WipeString final {
+public:
+    explicit WipeString(std::string value) : value_(std::move(value)) {}
+    WipeString(const WipeString&) = delete;
+    WipeString& operator=(const WipeString&) = delete;
+    ~WipeString() {
+        volatile char* data = value_.data();
+        for (std::size_t index = 0; index < value_.size(); ++index) data[index] = 0;
+    }
+    [[nodiscard]] const std::string& get() const noexcept { return value_; }
+private:
+    std::string value_;
+};
 
 constexpr std::array<unsigned char, 16> sqlite_header{
     'S','Q','L','i','t','e',' ','f','o','r','m','a','t',' ','3',0
@@ -139,8 +156,8 @@ void validate_key(std::span<const std::uint8_t> key) {
 }
 
 void apply_key(sqlite3* db, const std::string& key_hex) {
-    const std::string pragma = "PRAGMA key = \"x'" + key_hex + "'\";";
-    exec(db, pragma.c_str());
+    const WipeString pragma("PRAGMA key = \"x'" + key_hex + "'\";");
+    exec(db, pragma.get().c_str());
     exec(db, "PRAGMA cipher_memory_security = ON;");
     Statement verify(db, "SELECT count(*) FROM sqlite_master;");
     if (!verify.step_row()) throw std::runtime_error("Could not verify the SQLCipher database key.");
@@ -188,18 +205,22 @@ void migrate_plaintext_database(const std::filesystem::path& path, const std::st
                 throw std::runtime_error("Could not fully checkpoint the plaintext database WAL before encryption.");
             }
         }
+        checkpoint.finish();
         Statement journal(source.get(), "PRAGMA journal_mode = DELETE;");
         if (!journal.step_row() || journal.text(0) != "delete") {
             throw std::runtime_error("Could not switch the plaintext database to DELETE journaling.");
         }
+        journal.finish();
         Statement version_query(source.get(), "PRAGMA user_version;");
         if (!version_query.step_row()) throw std::runtime_error("Could not read the plaintext schema version.");
         const auto source_version = version_query.integer(0);
+        version_query.finish();
 
-        const std::string attach_sql = "ATTACH DATABASE ?1 AS encrypted KEY \"x'" + key_hex + "'\";";
-        Statement attach(source.get(), attach_sql.c_str());
+        const WipeString attach_sql("ATTACH DATABASE ?1 AS encrypted KEY \"x'" + key_hex + "'\";");
+        Statement attach(source.get(), attach_sql.get().c_str());
         attach.bind_text(1, temporary.string());
         attach.step_done();
+        attach.finish();
         exec(source.get(), "SELECT sqlcipher_export('encrypted');");
         exec(source.get(), ("PRAGMA encrypted.user_version = " + std::to_string(source_version) + ";").c_str());
         exec(source.get(), "DETACH DATABASE encrypted;");
@@ -224,6 +245,9 @@ void migrate_plaintext_database(const std::filesystem::path& path, const std::st
         if (!migrated_version.step_row() || migrated_version.integer(0) != source_version) {
             throw std::runtime_error("SQLCipher migration did not preserve the schema version.");
         }
+        cipher_check.finish();
+        integrity.finish();
+        migrated_version.finish();
         encrypted.reset();
 
         remove_sidecars(path);
@@ -357,12 +381,13 @@ Database::~Database() {
 }
 
 Database Database::open(const std::string& database_path, std::span<const std::uint8_t> key) {
+    std::lock_guard lock(database_open_mutex);
     validate_key(key);
     const std::filesystem::path path(database_path);
     if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path());
-    const auto key_encoded = hex_key(key);
+    const WipeString key_encoded(hex_key(key));
 
-    if (is_plaintext_sqlite(path)) migrate_plaintext_database(path, key_encoded);
+    if (is_plaintext_sqlite(path)) migrate_plaintext_database(path, key_encoded.get());
 
     sqlite3* db = nullptr;
     const int open_result = sqlite3_open_v2(path.string().c_str(), &db,
@@ -374,7 +399,7 @@ Database Database::open(const std::string& database_path, std::span<const std::u
     }
     sqlite3_busy_timeout(db, 5000);
     try {
-        apply_key(db, key_encoded);
+        apply_key(db, key_encoded.get());
         exec(db, "PRAGMA cipher_memory_security = ON; PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
         migrate_schema(db);
         return Database(db);
