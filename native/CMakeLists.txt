@@ -3,6 +3,7 @@ project(MioraNative VERSION 0.4.0 LANGUAGES CXX)
 
 option(MIORA_BUILD_TESTS "Build Miora native core tests" ON)
 option(MIORA_BUILD_STORAGE "Build the SQLCipher-backed repository" OFF)
+option(MIORA_BUILD_BACKUP "Build the Qt/OpenSSL encrypted backup service" OFF)
 
 add_library(miora_core STATIC
     src/date.cpp
@@ -42,6 +43,28 @@ if(MIORA_BUILD_STORAGE)
     target_sources(miora_core PRIVATE src/storage.cpp)
     target_include_directories(miora_core PRIVATE ${SQLCIPHER_INCLUDE_DIR})
     target_link_libraries(miora_core PUBLIC ${SQLCIPHER_LIBRARY})
+endif()
+
+if(MIORA_BUILD_BACKUP)
+    if(NOT MIORA_BUILD_STORAGE)
+        message(FATAL_ERROR "MIORA_BUILD_BACKUP requires MIORA_BUILD_STORAGE.")
+    endif()
+    find_package(Qt6 6.6 REQUIRED COMPONENTS Core)
+    find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+    add_library(miora_backup STATIC src/backup.cpp)
+    add_library(Miora::Backup ALIAS miora_backup)
+    target_compile_features(miora_backup PUBLIC cxx_std_20)
+    target_include_directories(miora_backup PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_libraries(miora_backup
+        PUBLIC
+            Miora::Core
+            Qt6::Core
+            OpenSSL::Crypto
+    )
+    set_target_properties(miora_backup PROPERTIES
+        CXX_EXTENSIONS OFF
+        POSITION_INDEPENDENT_CODE ON
+    )
 endif()
 
 if(MIORA_BUILD_TESTS)
