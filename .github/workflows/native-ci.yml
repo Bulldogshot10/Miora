@@ -58,6 +58,24 @@ jobs:
       - name: Build
         run: cmake --build build/native --parallel 2
 
+      - name: Smoke-test Qt Quick application startup
+        run: |
+          set +e
+          mkdir -p "$RUNNER_TEMP/miora-smoke"
+          env \
+            QT_QPA_PLATFORM=offscreen \
+            QT_QUICK_BACKEND=software \
+            MIORA_DATABASE_KEY=0000000000000000000000000000000000000000000000000000000000000000 \
+            timeout --signal=TERM 8s build/native/miora_app \
+              > "$RUNNER_TEMP/miora-smoke/app.log" 2>&1
+          result=$?
+          set -e
+          cat "$RUNNER_TEMP/miora-smoke/app.log"
+          if [ "$result" -ne 124 ]; then
+            echo "::error::Qt Quick application exited before the startup smoke-test timeout (exit $result)."
+            exit 1
+          fi
+
       - name: Run native tests
         run: ctest --test-dir build/native --output-on-failure
 
