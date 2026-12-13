@@ -309,7 +309,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader -camera-back none
           script: bash .github/scripts/android-emulator-smoke.sh
 
       - name: Upload emulator APK, screenshot, and runtime logs
