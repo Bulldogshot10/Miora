@@ -197,17 +197,17 @@ open class MioraWidgetProvider : AppWidgetProvider() {
 
         val saved = readNativeCheckin(appContext, today)
             ?: error("The widget action did not persist today's check-in.")
-        check(saved.moodScore == 5 && saved.energyScore == 4) {
+        check(saved.mood == 5 && saved.energy == 4) {
             "The widget action round-trip returned incorrect mood or energy values."
         }
-        check(saved.symptoms.any { it.code == "cramps" && it.severity == 1 }) {
+        check(saved.symptoms["cramps"] == 1) {
             "The widget action round-trip did not persist the selected symptom."
         }
 
         dispatch(ACTION_SET_MOOD, "1", yesterday)
         val afterStaleAction = readNativeCheckin(appContext, today)
             ?: error("The saved check-in disappeared after a stale widget action.")
-        check(afterStaleAction.moodScore == 5 && afterStaleAction.energyScore == 4) {
+        check(afterStaleAction.mood == 5 && afterStaleAction.energy == 4) {
             "A stale widget action changed today's saved check-in."
         }
         logWidgetDatabaseAccess(appContext, "widget_action_round_trip_ok")
