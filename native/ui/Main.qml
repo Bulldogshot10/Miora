@@ -1742,6 +1742,7 @@ ApplicationWindow {
                                         { code: "mood_changes", label: "Mood changes" }
                                     ]
                                     delegate: Button {
+                                        id: symptomChoice
                                         required property var modelData
                                         property bool selected:
                                             root.selectedSymptoms.indexOf(modelData.code) >= 0
@@ -1756,12 +1757,12 @@ ApplicationWindow {
                                                 Layout.preferredWidth: 21
                                                 Layout.preferredHeight: 21
                                                 radius: 6
-                                                color: parent.parent.selected ? root.rose : root.surface
-                                                border.color: parent.parent.selected ? root.rose : root.mutedSoft
+                                                color: symptomChoice.selected ? root.rose : root.surface
+                                                border.color: symptomChoice.selected ? root.rose : root.mutedSoft
                                                 border.width: 1
                                                 Label {
                                                     anchors.centerIn: parent
-                                                    visible: parent.parent.parent.parent.selected
+                                                    visible: parent.parent.symptomChoice.selected
                                                     text: "✓"
                                                     color: "#FFFFFF"
                                                     font.pixelSize: 13
@@ -1776,8 +1777,8 @@ ApplicationWindow {
                                                 verticalAlignment: Text.AlignVCenter
                                             }
                                             Label {
-                                                text: parent.parent.selected ? "Selected" : "Add"
-                                                color: parent.parent.selected ? root.roseDeep : root.muted
+                                                text: symptomChoice.selected ? "Selected" : "Add"
+                                                color: symptomChoice.selected ? root.roseDeep : root.muted
                                                 font.pixelSize: 10
                                             }
                                         }

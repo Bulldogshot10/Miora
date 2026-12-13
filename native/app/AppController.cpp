@@ -150,6 +150,11 @@ AppController::AppController(QObject* parent)
         std::fill(credentials.key.begin(), credentials.key.end(), 0);
 
         service_ = std::make_unique<miora::ApplicationService>(*repository_);
+        connect(QGuiApplication::instance(), &QGuiApplication::applicationStateChanged,
+            this, [this](Qt::ApplicationState state) {
+                if (state == Qt::ApplicationActive && service_)
+                    refresh();
+            });
         ready_ = true;
         emit readyChanged();
         refresh();
