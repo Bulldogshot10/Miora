@@ -5,7 +5,6 @@ option(MIORA_BUILD_TESTS "Build Miora native core tests" ON)
 option(MIORA_BUILD_STORAGE "Build the SQLCipher-backed repository" OFF)
 option(MIORA_BUILD_BACKUP "Build the Qt/OpenSSL encrypted backup service" OFF)
 option(MIORA_BUILD_APP "Build the Qt Quick Miora application" OFF)
-option(MIORA_FORCE_SOFTWARE_RENDERER "Force Qt Quick software renderer for emulator diagnostics" OFF)
 
 add_library(miora_core STATIC
     src/date.cpp
@@ -102,10 +101,6 @@ if(MIORA_BUILD_APP)
         Qt6::Quick
         Qt6::QuickControls2
     )
-
-    if(MIORA_FORCE_SOFTWARE_RENDERER)
-        target_compile_definitions(miora_app PRIVATE MIORA_FORCE_SOFTWARE_RENDERER=1)
-    endif()
 
     if(ANDROID)
         set_target_properties(miora_app PROPERTIES
