@@ -1,7 +1,7 @@
 # Miora: Native C/C++ Migration and Frontend Architecture
 
-**Status:** Architecture proposal for refactor/cpp-native-frontend  
-**Implementation status:** No application source has been migrated yet. This document records the proposed target and constraints before code changes begin.
+**Status:** Active native migration for refactor/cpp-native-frontend  
+**Implementation status:** The C++20 domain, prediction engine, application services, SQLCipher repository, and encrypted-backup adapter have been ported. The Qt Quick/QML frontend, Android Keystore bridge, widget bridge, and Android packaging integration remain outstanding.
 
 ## 1. Target decision
 
