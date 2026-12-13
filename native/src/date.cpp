@@ -68,8 +68,8 @@ std::string Date::to_string() const {
 Date Date::add_days(std::int64_t days) const {
     using namespace std::chrono;
     const auto current = sys_days{value_};
-    const auto minimum = sys_days{year{1}/January/1};
-    const auto maximum = sys_days{year{9999}/December/31};
+    const auto minimum = sys_days{std::chrono::year{1}/std::chrono::month{1}/std::chrono::day{1}};
+    const auto maximum = sys_days{std::chrono::year{9999}/std::chrono::month{12}/std::chrono::day{31}};
     const auto current_count = current.time_since_epoch().count();
     const auto minimum_count = minimum.time_since_epoch().count();
     const auto maximum_count = maximum.time_since_epoch().count();
