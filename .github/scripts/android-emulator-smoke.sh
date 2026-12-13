@@ -80,6 +80,22 @@ timeout 15s adb shell am force-stop com.bulldogshot10.miora
 sleep 1
 launch_and_assert second
 
+# Keep a copy of UI runtime logs before the widget smoke test clears logcat.
+timeout 30s adb logcat -d -v threadtime > artifacts/emulator/ui-logcat.txt
+
+# Catch QML binding and runtime warnings which can leave controls blank or unstable.
+if grep -E 'QML .* (Binding loop detected|ReferenceError|TypeError|Unable to assign|Cannot assign)' \
+  artifacts/emulator/ui-logcat.txt; then
+  echo "::error::Android UI logcat contains a QML binding or runtime warning."
+  exit 1
+fi
+
+# Prevent regressions in the broken custom-button label lookup.
+if grep -nF 'parent.parent.text' native/ui/Main.qml; then
+  echo "::error::A custom QML button still resolves its caption through the wrong parent."
+  exit 1
+fi
+
 # Exercise the same action handler used by the launcher widget. The debug-only
 # receiver verifies encrypted drafts, the native SQLCipher bridge, save/read
 # round-trip, and protection against stale PendingIntents crossing midnight.
