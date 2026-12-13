@@ -193,7 +193,12 @@ jobs:
               class_found=true
               break
             fi
-          done < <(unzip -Z1 "$apk" | grep -E '^classes([0-9]+)?[.]dex
+          done < <(unzip -Z1 "$apk" | grep -E '^classes([0-9]+)?[.]dex')
+          if [ "$class_found" != true ]; then
+            echo "::error::SQLCipher Android JNI class SQLiteCustomFunction is missing from APK DEX files."
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
 
       - name: Upload native Android debug APK
         uses: actions/upload-artifact@v4
@@ -308,7 +313,12 @@ jobs:
               class_found=true
               break
             fi
-          done < <(unzip -Z1 "$apk" | grep -E '^classes([0-9]+)?[.]dex
+          done < <(unzip -Z1 "$apk" | grep -E '^classes([0-9]+)?[.]dex')
+          if [ "$class_found" != true ]; then
+            echo "::error::SQLCipher Android JNI class SQLiteCustomFunction is missing from APK DEX files."
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
           echo "MIORA_EMULATOR_APK=$PWD/$apk" >> "$GITHUB_ENV"
 
       - name: Enable KVM for Android emulator
