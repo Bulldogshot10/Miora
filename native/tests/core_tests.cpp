@@ -143,6 +143,16 @@ void test_rejects_nonfinite_engine_inputs() {
     }
     assert(rejected);
 
+    invalid_prior = miora::PopulationPrior{};
+    invalid_prior.mean_cycle_days = 0.0;
+    rejected = false;
+    try {
+        static_cast<void>(miora::infer_cycle_length(lengths, {1.0, 1.0}, invalid_prior));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+
     const auto posterior = miora::infer_cycle_length(lengths, {1.0, 1.0});
     rejected = false;
     try {

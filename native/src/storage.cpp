@@ -187,6 +187,26 @@ void migrate_plaintext_database(const std::filesystem::path& path, const std::st
     const auto temporary = parent / ("." + path.filename().string() + ".sqlcipher-migration.tmp");
     std::error_code cleanup_error;
     std::filesystem::remove(temporary, cleanup_error);
+    if (cleanup_error) {
+        throw std::system_error(cleanup_error, "Removing an incomplete SQLCipher migration output");
+    }
+
+    // Create the destination explicitly before ATTACH. Some SQLite/SQLCipher
+    // builds cannot create an attached database through a read-only source
+    // connection even though they can open and populate an existing empty file.
+    sqlite3* raw_destination = nullptr;
+    const int destination_result = sqlite3_open_v2(
+        temporary.string().c_str(), &raw_destination,
+        SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nullptr);
+    if (destination_result != SQLITE_OK) {
+        const std::string detail = raw_destination
+            ? sqlite3_errmsg(raw_destination) : "Could not allocate the migration output connection.";
+        if (raw_destination) sqlite3_close_v2(raw_destination);
+        throw std::runtime_error("Could not create the SQLCipher migration output: " + detail);
+    }
+    if (sqlite3_close_v2(raw_destination) != SQLITE_OK) {
+        throw std::runtime_error("Could not close the empty SQLCipher migration output.");
+    }
 
     sqlite3* raw_source = nullptr;
     if (sqlite3_open_v2(path.string().c_str(), &raw_source, SQLITE_OPEN_READWRITE, nullptr) != SQLITE_OK) {

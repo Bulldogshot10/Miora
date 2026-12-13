@@ -408,6 +408,7 @@ double HierarchicalPosterior::predictive_cdf(double value) const {
 HierarchicalPosterior infer_cycle_length(
     const std::vector<double>& lengths, const std::vector<double>& regime_weights, PopulationPrior prior) {
     if (!std::isfinite(prior.mean_cycle_days) ||
+        prior.mean_cycle_days <= 0.0 ||
         !std::isfinite(prior.between_person_sd) ||
         !std::isfinite(prior.within_person_sd) ||
         !std::isfinite(prior.prior_strength) ||

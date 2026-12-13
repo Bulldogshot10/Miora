@@ -89,6 +89,22 @@ void test_encrypted_database_reopen_and_checkin_validation() {
             static_cast<void>(service.save_daily_checkin(
                 checkin_date, 6, 4, {}, checkin_date));
         });
+        expect_rejection([&] {
+            repository.save_daily_checkin(
+                checkin_date, 3, 4,
+                {{static_cast<miora::SymptomCode>(99), miora::Severity::Mild}});
+        });
+        expect_rejection([&] {
+            repository.save_daily_checkin(
+                checkin_date, 3, 4,
+                {{miora::SymptomCode::Cramps, static_cast<miora::Severity>(99)}});
+        });
+        expect_rejection([&] {
+            repository.restore_backup_snapshot({}, {{
+                checkin_date, 3, 4,
+                {{static_cast<miora::SymptomCode>(99), miora::Severity::Mild}}
+            }});
+        });
         assert(repository.daily_checkin_count() == 0U);
 
         const auto snapshot = service.save_daily_checkin(
