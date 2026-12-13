@@ -354,8 +354,8 @@ ApplicationWindow {
                 }
 
                 ToolButton {
-                    Layout.preferredWidth: 40
-                    Layout.preferredHeight: 40
+                    Layout.preferredWidth: 48
+                    Layout.preferredHeight: 48
                     text: root.darkMode ? "☀" : "☾"
                     font.pixelSize: 19
                     onClicked: miora.darkMode = !miora.darkMode
@@ -656,8 +656,8 @@ ApplicationWindow {
                                 spacing: 8
 
                                 ToolButton {
-                                    Layout.preferredWidth: 40
-                                    Layout.preferredHeight: 40
+                                    Layout.preferredWidth: 48
+                                    Layout.preferredHeight: 48
                                     text: "‹"
                                     font.pixelSize: 25
                                     onClicked: root.changeCalendarMonth(-1)
@@ -674,8 +674,8 @@ ApplicationWindow {
                                 }
 
                                 ToolButton {
-                                    Layout.preferredWidth: 40
-                                    Layout.preferredHeight: 40
+                                    Layout.preferredWidth: 48
+                                    Layout.preferredHeight: 48
                                     text: "›"
                                     font.pixelSize: 25
                                     onClicked: root.changeCalendarMonth(1)
@@ -716,8 +716,11 @@ ApplicationWindow {
                                     delegate: Button {
                                         required property var modelData
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 46
+                                        Layout.preferredHeight: 48
                                         padding: 1
+                                        Accessible.name: root.calendarDateLabel(modelData.isoDate)
+                                            + (modelData.isPeriodStart ? ", period first day" : "")
+                                            + (modelData.hasCheckin ? ", check-in saved" : "")
                                         flat: true
                                         onClicked: root.calendarSelectedDate = modelData.isoDate
 
@@ -855,7 +858,7 @@ ApplicationWindow {
 
                                 Button {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 44
+                                    Layout.preferredHeight: 48
                                     visible: root.calendarSelectedDate <= miora.todayIsoDate()
                                     text: "Open check-in"
                                     onClicked: {
