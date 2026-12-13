@@ -166,7 +166,7 @@ jobs:
             -DSQLCIPHER_LIBRARY="$SQLCIPHER_LIBRARY" \
             -DMIORA_BUILD_TESTS=OFF \
             -DMIORA_BUILD_STORAGE=ON \
-            -DMIORA_BUILD_BACKUP=OFF \
+            -DMIORA_BUILD_BACKUP=ON \
             -DMIORA_BUILD_APP=ON
 
       - name: Build ARM64 debug APK
@@ -270,7 +270,7 @@ jobs:
             -DSQLCIPHER_LIBRARY="$SQLCIPHER_LIBRARY" \
             -DMIORA_BUILD_TESTS=OFF \
             -DMIORA_BUILD_STORAGE=ON \
-            -DMIORA_BUILD_BACKUP=OFF \
+            -DMIORA_BUILD_BACKUP=ON \
             -DMIORA_BUILD_APP=ON
 
       - name: Build emulator debug APK

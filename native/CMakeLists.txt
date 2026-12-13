@@ -6,6 +6,17 @@ option(MIORA_BUILD_STORAGE "Build the SQLCipher-backed repository" OFF)
 option(MIORA_BUILD_BACKUP "Build the Qt/OpenSSL encrypted backup service" OFF)
 option(MIORA_BUILD_APP "Build the Qt Quick Miora application" OFF)
 
+if(ANDROID AND MIORA_BUILD_BACKUP)
+    include(FetchContent)
+    FetchContent_Declare(android_openssl
+        GIT_REPOSITORY https://github.com/KDAB/android_openssl.git
+        GIT_TAG b71f1470962019bd89534a2919f5925f93bc5779
+        GIT_SHALLOW FALSE
+    )
+    FetchContent_MakeAvailable(android_openssl)
+    include(${android_openssl_SOURCE_DIR}/android_openssl.cmake)
+endif()
+
 add_library(miora_core STATIC
     src/date.cpp
     src/engine.cpp
@@ -56,7 +67,11 @@ if(MIORA_BUILD_BACKUP)
         message(FATAL_ERROR "MIORA_BUILD_BACKUP requires MIORA_BUILD_STORAGE.")
     endif()
     find_package(Qt6 6.6 REQUIRED COMPONENTS Core)
-    find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+    if(NOT ANDROID)
+        find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+    elseif(NOT TARGET OpenSSL::Crypto)
+        message(FATAL_ERROR "Android OpenSSL package did not define OpenSSL::Crypto.")
+    endif()
     add_library(miora_backup STATIC src/backup.cpp)
     add_library(Miora::Backup ALIAS miora_backup)
     target_compile_features(miora_backup PUBLIC cxx_std_20)
@@ -131,6 +146,9 @@ if(MIORA_BUILD_APP)
         set_property(TARGET miora_app APPEND PROPERTY
             QT_ANDROID_EXTRA_LIBS "$<TARGET_FILE:miora_widget>")
         add_dependencies(miora_app miora_widget)
+
+        # Package the ABI-matched OpenSSL 3 runtime used by encrypted backups.
+        add_android_openssl_libraries(miora_app)
     endif()
 
     qt_finalize_executable(miora_app)

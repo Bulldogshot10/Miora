@@ -16,6 +16,8 @@ badging="$("$tools_dir/aapt" dump badging "$apk")"
 grep -F "package: name='com.bulldogshot10.miora'" <<< "$badging"
 unzip -l "$apk" | grep -F "lib/$abi/libsqlcipher.so"
 unzip -l "$apk" | grep -F "lib/$abi/libmiora_widget.so"
+unzip -l "$apk" | grep -F "lib/$abi/libcrypto_3.so"
+unzip -l "$apk" | grep -F "lib/$abi/libssl_3.so"
 
 class_found=false
 tmp_dex="$(mktemp)"
@@ -34,4 +36,4 @@ if [[ "$class_found" != true ]]; then
 fi
 
 "$tools_dir/apksigner" verify --verbose "$apk"
-echo "Verified package, SQLCipher native library, SQLiteCustomFunction DEX class, and APK signature."
+echo "Verified package, SQLCipher, native widget, OpenSSL 3 runtime libraries, SQLiteCustomFunction DEX class, and APK signature."
