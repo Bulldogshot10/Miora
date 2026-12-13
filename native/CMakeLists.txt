@@ -107,7 +107,6 @@ if(MIORA_BUILD_APP)
             QT_ANDROID_PACKAGE_NAME "com.bulldogshot10.miora"
             QT_ANDROID_MIN_SDK_VERSION 28
             QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
-            QT_ANDROID_EXTRA_LIBS "${SQLCIPHER_LIBRARY}"
         )
     endif()
 
