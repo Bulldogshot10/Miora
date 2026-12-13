@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <receiver android:name=".MioraWidgetSmokeTestReceiver"
+            android:enabled="true" android:exported="true"
+            tools:replace="android:enabled,android:exported">
+            <intent-filter>
+                <action android:name="com.bulldogshot10.miora.CI_WIDGET_UPDATE" />
+                <action android:name="com.bulldogshot10.miora.CI_WIDGET_ACTION_ROUND_TRIP" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
