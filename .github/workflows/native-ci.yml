@@ -285,11 +285,23 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
           echo "MIORA_EMULATOR_APK=$PWD/$apk" >> "$GITHUB_ENV"
 
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          if [ -e /dev/kvm ]; then
+            sudo chmod 0666 /dev/kvm
+            ls -l /dev/kvm
+          else
+            echo "::warning::/dev/kvm is unavailable; emulator will use software virtualization."
+          fi
+
       - name: Launch app twice and verify Android runtime in emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
-          target: google_apis
+          target: default
           arch: x86_64
           profile: pixel_6
           disable-animations: true
@@ -297,24 +309,29 @@ jobs:
           script: |
             set -euo pipefail
             mkdir -p artifacts/emulator
-            adb wait-for-device
-            adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 1; done'
-            adb logcat -c
-            adb install -r "$MIORA_EMULATOR_APK"
-
             capture_state() {
-              adb logcat -d -v threadtime > artifacts/emulator/logcat.txt || true
-              adb shell dumpsys activity activities > artifacts/emulator/activities.txt || true
-              adb shell dumpsys meminfo com.bulldogshot10.miora > artifacts/emulator/meminfo.txt || true
+              timeout 45s adb logcat -d -v threadtime > artifacts/emulator/logcat.txt || true
+              timeout 30s adb shell dumpsys activity activities > artifacts/emulator/activities.txt || true
+              timeout 30s adb shell dumpsys meminfo com.bulldogshot10.miora > artifacts/emulator/meminfo.txt || true
             }
             trap capture_state EXIT
 
+            timeout 120s adb wait-for-device
+            boot_state="$(timeout 15s adb shell getprop sys.boot_completed | tr -d '\r')"
+            if [ "$boot_state" != "1" ]; then
+              echo "::error::Android emulator did not report a completed boot."
+              capture_state
+              exit 1
+            fi
+            adb logcat -c
+            timeout 120s adb install -r "$MIORA_EMULATOR_APK"
+
             launch_and_assert() {
               label="$1"
-              adb shell monkey -p com.bulldogshot10.miora -c android.intent.category.LAUNCHER 1 \
+              timeout 45s adb shell monkey -p com.bulldogshot10.miora -c android.intent.category.LAUNCHER 1 \
                 2>&1 | tee "artifacts/emulator/launch-$label.txt"
               sleep 8
-              pid="$(adb shell pidof -s com.bulldogshot10.miora | tr -d '\r')"
+              pid="$(timeout 15s adb shell pidof -s com.bulldogshot10.miora | tr -d '\r')"
               if [ -z "$pid" ]; then
                 echo "::error::Miora process died after $label launch."
                 capture_state
@@ -324,10 +341,10 @@ jobs:
             }
 
             launch_and_assert first
-            adb shell screencap -p /sdcard/miora-emulator.png
-            adb pull /sdcard/miora-emulator.png artifacts/emulator/first-launch.png
+            timeout 30s adb shell screencap -p /sdcard/miora-emulator.png
+            timeout 30s adb pull /sdcard/miora-emulator.png artifacts/emulator/first-launch.png
 
-            adb shell am force-stop com.bulldogshot10.miora
+            timeout 15s adb shell am force-stop com.bulldogshot10.miora
             sleep 1
             launch_and_assert second
 
