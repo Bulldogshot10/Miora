@@ -337,8 +337,14 @@ void AppController::logPeriodStart(const QString& start_date, const QString& end
         if (!end_date.trimmed().isEmpty()) {
             end = miora::Date::parse(end_date.trimmed().toStdString());
         }
+        const auto existing_starts = repository_->period_start_dates();
+        const bool already_logged = std::find(
+            existing_starts.begin(), existing_starts.end(), start) != existing_starts.end();
         updateDashboard(service_->log_period_start(start, end, todayDate()));
-        setStatusMessage(QStringLiteral("Period start saved."));
+        setStatusMessage(already_logged
+            ? (end ? QStringLiteral("Bleeding end saved.")
+                   : QStringLiteral("That date is already in your history."))
+            : QStringLiteral("Period start saved."));
     } catch (const std::exception& error) {
         setStatusMessage(to_qstring(error.what()));
     }
