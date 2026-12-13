@@ -48,8 +48,26 @@ ApplicationWindow {
     property string checkinDate: miora.todayIsoDate()
     property real moodScore: 3
     property real energyScore: 3
-    property int symptomSeverity: 2
     property var selectedSymptoms: []
+    property var symptomSeverities: ({})
+    property bool checkinDirty: false
+    property bool checkinHasExisting: false
+    property bool checkinLoadError: false
+    property string checkinMessage: ""
+    property string committedCheckinDate: miora.todayIsoDate()
+    property string pendingCheckinDate: ""
+    property int pendingNavigation: -1
+    property string exportPassphrase: ""
+    property string exportPassphraseAgain: ""
+    property string encryptedBackupText: ""
+    property string importPayload: ""
+    property string importPassphrase: ""
+    property string backupError: ""
+    property string backupStatus: ""
+    property bool confirmingBleedingEnd: false
+    property string lastBleedingDate: ""
+    property string moodValueLabel: ""
+    readonly property var moodLabels: ["", "Low", "Uneasy", "Okay", "Good", "Great"]
 
     function twoDigits(value) {
         return value < 10 ? "0" + value : String(value)
@@ -142,27 +160,285 @@ ApplicationWindow {
 
     function toggleSymptom(code, checked) {
         const next = selectedSymptoms.slice()
+        const severities = Object.assign({}, symptomSeverities)
         const index = next.indexOf(code)
-        if (checked && index < 0)
+        if (checked && index < 0) {
             next.push(code)
-        else if (!checked && index >= 0)
+            severities[code] = 1
+        } else if (!checked && index >= 0) {
             next.splice(index, 1)
+            delete severities[code]
+        }
         selectedSymptoms = next
+        symptomSeverities = severities
+        checkinDirty = true
+    }
+
+    function setSymptomSeverity(code, severity) {
+        const next = Object.assign({}, symptomSeverities)
+        next[code] = severity
+        symptomSeverities = next
+        checkinDirty = true
     }
 
     function symptomEntries() {
         return selectedSymptoms.map(function(code) {
-            return { code: code, severity: symptomSeverity }
+            return { code: code, severity: symptomSeverities[code] || 1 }
         })
     }
 
-    function loadCheckin() {
+    function loadCheckin(forceDiscard) {
+        if (checkinDirty && forceDiscard !== true) {
+            pendingCheckinDate = checkinDate
+            discardChangesDialog.open()
+            return
+        }
         const record = miora.loadDailyCheckin(checkinDate)
+        if (!record.ok) {
+            checkinLoadError = true
+            checkinMessage = record.error || "Couldn't load this date. Try again."
+            checkinDirty = false
+            return
+        }
+        checkinLoadError = false
+        checkinHasExisting = record.found
         moodScore = record.found ? record.moodScore : 3
         energyScore = record.found ? record.energyScore : 3
         selectedSymptoms = record.found
             ? record.symptoms.map(function(item) { return item.code })
             : []
+        const severities = {}
+        if (record.found) {
+            record.symptoms.forEach(function(item) {
+                severities[item.code] = item.severity
+            })
+        }
+        symptomSeverities = severities
+        checkinDirty = false
+        committedCheckinDate = checkinDate
+        checkinMessage = record.found
+            ? "Saved check-in loaded. Saving again will update this date."
+            : "No check-in saved for this date yet."
+    }
+
+    function navigateTo(index) {
+        if (currentTab === 2 && index !== 2 && checkinDirty) {
+            pendingNavigation = index
+            pendingCheckinDate = ""
+            discardChangesDialog.open()
+            return
+        }
+        currentTab = index
+        if (index === 2)
+            loadCheckin()
+    }
+
+    function saveCheckin() {
+        if (checkinLoadError || !checkinDate)
+            return
+        const saved = miora.saveDailyCheckin(
+            checkinDate,
+            Math.round(moodScore),
+            Math.round(energyScore),
+            symptomEntries())
+        if (saved) {
+            checkinDirty = false
+            checkinHasExisting = true
+            checkinMessage = "Check-in saved for " + checkinDate + "."
+        } else {
+            checkinMessage = miora.statusMessage
+        }
+    }
+
+    function submitBleedingStatus(stillBleeding, endDate) {
+        if (!miora.dashboard.hasBleedingPrompt)
+            return
+        const saved = miora.reportBleedingStatus(
+            miora.dashboard.bleedingPromptPeriodStart,
+            stillBleeding,
+            endDate || "")
+        if (saved) {
+            confirmingBleedingEnd = false
+            lastBleedingDate = ""
+        }
+    }
+
+    function createBackup() {
+        backupError = ""
+        backupStatus = ""
+        encryptedBackupText = ""
+        if (exportPassphrase.length < 12) {
+            backupError = "Use a backup passphrase with at least 12 characters."
+            return
+        }
+        if (exportPassphrase !== exportPassphraseAgain) {
+            backupError = "The backup passphrases do not match."
+            return
+        }
+        const result = miora.createEncryptedBackup(exportPassphrase)
+        if (!result.ok) {
+            backupError = result.error || "Could not create the encrypted backup."
+            return
+        }
+        encryptedBackupText = result.encryptedText
+        backupStatus = "Encrypted backup created. Store this text separately from your device."
+        exportPassphrase = ""
+        exportPassphraseAgain = ""
+    }
+
+    function restoreBackup() {
+        backupError = ""
+        backupStatus = ""
+        if (!importPayload.trim()) {
+            backupError = "Paste the encrypted Miora backup first."
+            return
+        }
+        if (!importPassphrase) {
+            backupError = "Enter the backup passphrase."
+            return
+        }
+        restoreConfirmationDialog.open()
+    }
+
+    function performBackupRestore() {
+        const result = miora.restoreEncryptedBackup(importPayload, importPassphrase)
+        if (!result.ok) {
+            backupError = result.error || "Could not restore this backup."
+            return
+        }
+        backupStatus = "Backup restored. Current local history has been replaced."
+        importPayload = ""
+        importPassphrase = ""
+        encryptedBackupText = ""
+    }
+
+    function guidanceFor(code) {
+        return symptomGuidance[code] || null
+    }
+
+    readonly property var symptomGuidance: ({
+        cramps: {
+            title: "Period cramps",
+            summary: "Period pain is commonly caused by the uterus contracting during menstruation.",
+            actions: [
+                "Place a heat pad or hot-water bottle wrapped in a towel on the lower abdomen, or try a warm bath or shower.",
+                "Try gentle movement such as walking, swimming or yoga if it feels comfortable.",
+                "Ibuprofen and other anti-inflammatory pain relievers can help period pain. Follow the product label and ask a pharmacist or clinician whether an anti-inflammatory is suitable for your health history and other medicines."
+            ],
+            seekCare: "Get medical advice if pain is severe or worse than usual, painkillers do not help, periods become heavier or irregular, or pain affects sex, urination or bowel movements.",
+            sources: [
+                { label: "NHS · Period pain", url: "https://www.nhs.uk/symptoms/period-pain/" },
+                { label: "NHS · Period problems", url: "https://www.nhs.uk/conditions/periods/period-problems/" }
+            ]
+        },
+        bloating: {
+            title: "Bloating",
+            summary: "Bloating can occur around a period. Digestive gas, constipation and food triggers can also contribute.",
+            actions: [
+                "Drink water and keep up gentle regular movement; a walk can help when you feel bloated.",
+                "Try smaller, more frequent meals rather than large meals.",
+                "Notice whether fizzy drinks, excess caffeine or particular foods make it worse, and reduce personal triggers.",
+                "If constipation is present, fibre-containing foods such as oats may help. A pharmacist can explain whether an option such as simeticone is appropriate for trapped wind."
+            ],
+            seekCare: "Arrange a medical review if bloating is frequent, persistent, associated with unintentional weight loss or blood in stool, or does not improve after changes.",
+            sources: [
+                { label: "NHS · Bloating", url: "https://www.nhs.uk/symptoms/bloating/" },
+                { label: "NHS · PMS", url: "https://www.nhs.uk/conditions/pre-menstrual-syndrome/" }
+            ]
+        },
+        headache: {
+            title: "Headache",
+            summary: "Hormone changes around menstruation can be associated with headaches or menstrual migraine. A symptom diary can help reveal timing and triggers.",
+            actions: [
+                "Drink water, eat regular meals and avoid skipping meals.",
+                "Rest, relax and take breaks from prolonged screen use if it aggravates the headache.",
+                "If you have migraine-like symptoms, resting in a dark, quiet room may help.",
+                "Paracetamol or ibuprofen can help some headaches. Follow the product label and ask a pharmacist if you are unsure which medicine is suitable.",
+                "Record when the headache starts, how long it lasts and whether it occurs near the period; bring the pattern to a clinician if it recurs."
+            ],
+            seekCare: "Seek urgent help for a sudden, extremely painful headache, weakness or numbness, trouble speaking or walking, confusion, seizure or loss of vision. Speak with a clinician about headaches that recur, worsen or are difficult to control.",
+            sources: [
+                { label: "NHS · Headaches", url: "https://www.nhs.uk/symptoms/headaches/" },
+                { label: "NHS · Migraine", url: "https://www.nhs.uk/conditions/migraine/" }
+            ]
+        },
+        fatigue: {
+            title: "Fatigue",
+            summary: "Tiredness and sleep changes are recognised premenstrual symptoms, but fatigue can also have causes unrelated to the menstrual cycle.",
+            actions: [
+                "Keep a regular sleep and wake schedule, including on weekends.",
+                "Use gentle, regular aerobic activity such as walking, cycling or swimming; scale it to how you feel.",
+                "Eat regular, balanced meals. If large meals feel uncomfortable, smaller meals more often may be easier.",
+                "Track fatigue alongside period dates, sleep and bleeding so a clinician can see whether a pattern repeats."
+            ],
+            seekCare: "Speak with a healthcare professional if fatigue is persistent, unusually intense, affects normal activities or occurs with very heavy bleeding. Do not automatically attribute ongoing fatigue to PMS.",
+            sources: [
+                { label: "ACOG · Premenstrual Syndrome", url: "https://www.acog.org/womens-health/faqs/premenstrual-syndrome" },
+                { label: "NHS · PMS", url: "https://www.nhs.uk/conditions/pre-menstrual-syndrome/" }
+            ]
+        },
+        mood_changes: {
+            title: "Mood changes",
+            summary: "Irritability, anxiety, low mood and mood swings can occur before a period. Repeated daily tracking helps show whether symptoms follow a cycle-related pattern.",
+            actions: [
+                "Protect a consistent sleep routine and include regular physical activity where possible.",
+                "Try a stress-management practice you find comfortable, such as breathing exercises, yoga or meditation.",
+                "Record mood and symptom severity every day across at least two or three months, along with period dates.",
+                "Cognitive behavioural therapy (CBT) is an evidence-supported treatment option for PMS. A clinician can discuss this and other treatments if symptoms are disruptive."
+            ],
+            seekCare: "Talk with a clinician if mood symptoms repeatedly interfere with daily life or relationships. If you feel at risk of harming yourself or cannot stay safe, seek urgent local mental-health or emergency support.",
+            sources: [
+                { label: "RCOG · Managing PMS", url: "https://www.rcog.org.uk/for-the-public/browse-our-patient-information/managing-premenstrual-syndrome-pms/" },
+                { label: "ACOG · Premenstrual Syndrome", url: "https://www.acog.org/womens-health/faqs/premenstrual-syndrome" },
+                { label: "NHS · PMS", url: "https://www.nhs.uk/conditions/pre-menstrual-syndrome/" }
+            ]
+        }
+    })
+
+    Dialog {
+        id: discardChangesDialog
+        modal: true
+        title: "Discard unsaved check-in?"
+        standardButtons: Dialog.Discard | Dialog.Cancel
+        onAccepted: {
+            root.checkinDirty = false
+            if (root.pendingCheckinDate.length > 0) {
+                root.checkinDate = root.pendingCheckinDate
+                root.pendingCheckinDate = ""
+                root.loadCheckin(true)
+            }
+            if (root.pendingNavigation >= 0) {
+                root.currentTab = root.pendingNavigation
+                root.pendingNavigation = -1
+                if (root.currentTab === 2)
+                    root.loadCheckin(true)
+            }
+        }
+        onRejected: {
+            if (root.pendingCheckinDate.length > 0) {
+                root.checkinDate = root.committedCheckinDate
+                root.pendingCheckinDate = ""
+            }
+            root.pendingNavigation = -1
+        }
+        contentItem: Label {
+            text: "Your changes have not been saved. Discard them and continue?"
+            color: root.ink
+            wrapMode: Text.WordWrap
+        }
+    }
+
+    Dialog {
+        id: restoreConfirmationDialog
+        modal: true
+        title: "Replace local history?"
+        standardButtons: Dialog.Yes | Dialog.No
+        onAccepted: root.performBackupRestore()
+        contentItem: Label {
+            text: "Restoring this backup replaces every period and daily check-in currently stored on this device."
+            color: root.ink
+            wrapMode: Text.WordWrap
+        }
     }
 
     component PageHeading: ColumnLayout {
@@ -461,6 +737,58 @@ ApplicationWindow {
                                 lineHeight: 1.25
                                 wrapMode: Text.WordWrap
                             }
+
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: 5
+                                columnSpacing: 4
+                                rowSpacing: 4
+                                Repeater {
+                                    model: [
+                                        { label: "Menstrual", key: "menstrual" },
+                                        { label: "Follicular", key: "follicular" },
+                                        { label: "Ovulation", key: "ovulationWindow" },
+                                        { label: "Luteal", key: "luteal" },
+                                        { label: "Uncertain", key: "uncertain" }
+                                    ]
+                                    delegate: ColumnLayout {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        spacing: 3
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: Math.round((miora.dashboard.phaseProbabilities || {})[modelData.key] * 100) + "%"
+                                            color: "#FFF8FA"
+                                            font.pixelSize: 14
+                                            font.weight: Font.DemiBold
+                                            horizontalAlignment: Text.AlignHCenter
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: modelData.label
+                                            color: "#D7C9D2"
+                                            font.pixelSize: 8
+                                            wrapMode: Text.WordWrap
+                                            horizontalAlignment: Text.AlignHCenter
+                                        }
+                                    }
+                                }
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: (miora.dashboard.isPersonalizedPhase ? "Personalized model" : "Initial Bayesian priors")
+                                    + (miora.dashboard.cycleHistoryAvailable
+                                        ? " · " + miora.dashboard.completedIntervalsUsed + " cycle intervals"
+                                        : " · Population cycle prior")
+                                    + (miora.dashboard.bleedingHistoryAvailable
+                                        ? " · " + miora.dashboard.completedBleedingDurationsUsed + " confirmed bleeding durations"
+                                        : " · Population bleeding prior")
+                                    + " · Most likely: " + Math.round(miora.dashboard.phaseConfidence * 100) + "%"
+                                color: "#D7C9D2"
+                                font.pixelSize: 10
+                                wrapMode: Text.WordWrap
+                            }
                         }
                     }
 
@@ -515,6 +843,129 @@ ApplicationWindow {
                         }
                     }
 
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 16
+                        Layout.rightMargin: 16
+                        visible: miora.dashboard.hasBleedingPrompt === true
+                        implicitHeight: bleedingPromptContent.implicitHeight + 34
+                        radius: 17
+                        color: root.surface
+                        border.color: root.line
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: bleedingPromptContent
+                            anchors.fill: parent
+                            anchors.margins: 17
+                            spacing: 10
+
+                            SectionLabel {
+                                text: miora.dashboard.completedBleedingDurationsUsed > 0
+                                    ? "BLEEDING CHECK · PERSONAL ESTIMATE"
+                                    : "BLEEDING CHECK · FIRST-CYCLE BASELINE"
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: "Are you still bleeding today?"
+                                color: root.ink
+                                font.pixelSize: 17
+                                font.weight: Font.DemiBold
+                                wrapMode: Text.WordWrap
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: "Your current model expects bleeding to last around "
+                                    + miora.dashboard.predictedBleedingDuration + " days. Your answer updates your personal bleeding-duration model."
+                                color: root.muted
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                visible: !root.confirmingBleedingEnd
+                                spacing: 8
+                                Button {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 48
+                                    text: "Yes, still bleeding"
+                                    onClicked: root.submitBleedingStatus(true, "")
+                                    contentItem: Label {
+                                        text: parent.parent.text
+                                        color: root.roseDeep
+                                        font.pixelSize: 12
+                                        font.weight: Font.DemiBold
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        radius: 12
+                                        color: root.rosePale
+                                    }
+                                }
+                                Button {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 48
+                                    text: "No, it stopped"
+                                    onClicked: root.confirmingBleedingEnd = true
+                                    contentItem: Label {
+                                        text: parent.parent.text
+                                        color: "#FFFFFF"
+                                        font.pixelSize: 12
+                                        font.weight: Font.DemiBold
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        radius: 12
+                                        color: root.rose
+                                    }
+                                }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                visible: root.confirmingBleedingEnd
+                                spacing: 8
+                                Label {
+                                    text: "What was your last day of bleeding? (YYYY-MM-DD)"
+                                    color: root.muted
+                                    font.pixelSize: 12
+                                }
+                                TextField {
+                                    id: lastBleedingDateField
+                                    Layout.fillWidth: true
+                                    implicitHeight: 48
+                                    text: root.lastBleedingDate
+                                    placeholderText: "Last day of bleeding"
+                                    color: root.ink
+                                    onTextChanged: root.lastBleedingDate = text
+                                    background: Rectangle {
+                                        radius: 12
+                                        color: root.canvas
+                                        border.color: root.line
+                                    }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Button {
+                                        Layout.fillWidth: true
+                                        text: "Back"
+                                        onClicked: {
+                                            root.confirmingBleedingEnd = false
+                                            root.lastBleedingDate = ""
+                                        }
+                                    }
+                                    Button {
+                                        Layout.fillWidth: true
+                                        text: "Confirm last day"
+                                        enabled: root.lastBleedingDate.length === 10
+                                        onClicked: root.submitBleedingStatus(false, root.lastBleedingDate)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     ColumnLayout {
                         Layout.fillWidth: true
                         Layout.leftMargin: 16
@@ -561,6 +1012,14 @@ ApplicationWindow {
                             spacing: 11
 
                             SectionLabel { text: "LOG A PERIOD" }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: "Add the first day and, when bleeding has finished, its last day. These dates improve phase estimates."
+                                color: root.muted
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                            }
 
                             TextField {
                                 id: periodStartField
@@ -1067,6 +1526,14 @@ ApplicationWindow {
 
                             SectionLabel { text: "CHECK-IN DATE" }
 
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.checkinHasExisting ? "Saved entry · edits will update this date" : "Past dates can be added or updated."
+                                color: root.muted
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                            }
+
                             TextField {
                                 id: checkinDateField
                                 Layout.fillWidth: true
@@ -1101,7 +1568,7 @@ ApplicationWindow {
                                 }
                                 Item { Layout.fillWidth: true }
                                 Label {
-                                    text: Math.round(root.moodScore) + " / 5"
+                                    text: root.moodLabels[Math.round(root.moodScore)] + " · " + Math.round(root.moodScore) + " / 5"
                                     color: root.roseDeep
                                     font.pixelSize: 13
                                     font.weight: Font.DemiBold
@@ -1116,7 +1583,10 @@ ApplicationWindow {
                                 to: 5
                                 stepSize: 1
                                 value: root.moodScore
-                                onMoved: root.moodScore = value
+                                onMoved: {
+                                    root.moodScore = value
+                                    root.checkinDirty = true
+                                }
                                 background: Rectangle {
                                     x: moodSlider.leftPadding
                                     y: moodSlider.topPadding + moodSlider.availableHeight / 2 - height / 2
@@ -1188,7 +1658,10 @@ ApplicationWindow {
                                 to: 5
                                 stepSize: 1
                                 value: root.energyScore
-                                onMoved: root.energyScore = value
+                                onMoved: {
+                                    root.energyScore = value
+                                    root.checkinDirty = true
+                                }
                                 background: Rectangle {
                                     x: energySlider.leftPadding
                                     y: energySlider.topPadding + energySlider.availableHeight / 2 - height / 2
@@ -1413,45 +1886,55 @@ ApplicationWindow {
                             Hairline {}
 
                             Label {
-                                text: "Symptom severity"
+                                text: "Symptom intensity"
                                 color: root.ink
                                 font.pixelSize: 14
                                 font.weight: Font.DemiBold
                             }
 
-                            ComboBox {
-                                id: severityCombo
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                implicitHeight: 50
-                                model: ["Mild", "Moderate", "Severe"]
-                                currentIndex: root.symptomSeverity - 1
-                                onActivated: root.symptomSeverity = currentIndex + 1
-                                contentItem: Label {
-                                    leftPadding: 13
-                                    text: severityCombo.displayText
-                                    color: root.ink
-                                    font.pixelSize: 14
-                                    verticalAlignment: Text.AlignVCenter
+                                spacing: 8
+                                visible: root.selectedSymptoms.length > 0
+                                Repeater {
+                                    model: root.selectedSymptoms
+                                    delegate: RowLayout {
+                                        required property string modelData
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: root.guidanceFor(modelData).title
+                                            color: root.ink
+                                            font.pixelSize: 12
+                                            wrapMode: Text.WordWrap
+                                        }
+                                        ComboBox {
+                                            Layout.preferredWidth: 132
+                                            implicitHeight: 44
+                                            model: ["Mild", "Moderate", "Severe"]
+                                            currentIndex: (root.symptomSeverities[modelData] || 1) - 1
+                                            onActivated: root.setSymptomSeverity(modelData, currentIndex + 1)
+                                        }
+                                    }
                                 }
-                                background: Rectangle {
-                                    radius: 12
-                                    color: root.canvas
-                                    border.color: severityCombo.activeFocus
-                                        ? root.rose : root.line
-                                    border.width: severityCombo.activeFocus ? 2 : 1
-                                }
+                            }
+
+                            Label {
+                                visible: root.selectedSymptoms.length === 0
+                                text: "Choose a symptom above to set its intensity."
+                                color: root.muted
+                                font.pixelSize: 11
+                                wrapMode: Text.WordWrap
                             }
 
                             Button {
                                 id: saveCheckinButton
                                 Layout.fillWidth: true
                                 implicitHeight: 50
-                                text: "Save check-in"
-                                onClicked: miora.saveDailyCheckin(
-                                    root.checkinDate,
-                                    Math.round(root.moodScore),
-                                    Math.round(root.energyScore),
-                                    root.symptomEntries())
+                                enabled: !root.checkinLoadError && root.checkinDate.length === 10
+                                text: root.checkinHasExisting ? "Update check-in" : "Save check-in"
+                                onClicked: root.saveCheckin()
                                 contentItem: Label {
                                     text: saveCheckinButton.text
                                     color: "#FFFFFF"
@@ -1486,7 +1969,152 @@ ApplicationWindow {
                                     color: root.rosePale
                                 }
                             }
+
+                            Button {
+                                Layout.fillWidth: true
+                                visible: root.checkinLoadError
+                                text: "Retry loading this date"
+                                onClicked: root.loadCheckin(true)
+                            }                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 16
+                        Layout.rightMargin: 16
+                        spacing: 10
+                        visible: root.selectedSymptoms.length > 0
+
+                        SectionLabel { text: "EVIDENCE-BASED SELF-CARE" }
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Guidance for the symptoms selected above."
+                            color: root.muted
+                            font.pixelSize: 12
+                            wrapMode: Text.WordWrap
                         }
+
+                        Repeater {
+                            model: root.selectedSymptoms
+                            delegate: Rectangle {
+                                id: symptomGuideCard
+                                required property string modelData
+                                property bool expanded: false
+                                property var guidance: root.guidanceFor(modelData)
+                                Layout.fillWidth: true
+                                implicitHeight: guideLayout.implicitHeight + 28
+                                radius: 16
+                                color: root.surface
+                                border.color: root.line
+
+                                ColumnLayout {
+                                    id: guideLayout
+                                    anchors.fill: parent
+                                    anchors.margins: 14
+                                    spacing: 8
+
+                                    Button {
+                                        Layout.fillWidth: true
+                                        text: symptomGuideCard.guidance.title
+                                            + (symptomGuideCard.expanded ? "  ▴" : "  ▾")
+                                        onClicked: symptomGuideCard.expanded = !symptomGuideCard.expanded
+                                        contentItem: Label {
+                                            text: parent.parent.text
+                                            color: root.ink
+                                            font.pixelSize: 14
+                                            font.weight: Font.DemiBold
+                                            wrapMode: Text.WordWrap
+                                        }
+                                        background: Rectangle {
+                                            color: "transparent"
+                                        }
+                                    }
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: symptomGuideCard.guidance.summary
+                                        color: root.muted
+                                        font.pixelSize: 12
+                                        wrapMode: Text.WordWrap
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        visible: symptomGuideCard.expanded
+                                        spacing: 7
+
+                                        SectionLabel { text: "WHAT MAY HELP" }
+                                        Repeater {
+                                            model: symptomGuideCard.guidance.actions
+                                            delegate: RowLayout {
+                                                required property string modelData
+                                                Layout.fillWidth: true
+                                                spacing: 7
+                                                Label {
+                                                    text: "•"
+                                                    color: root.rose
+                                                    font.pixelSize: 13
+                                                }
+                                                Label {
+                                                    Layout.fillWidth: true
+                                                    text: modelData
+                                                    color: root.ink
+                                                    font.pixelSize: 12
+                                                    wrapMode: Text.WordWrap
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            implicitHeight: careContent.implicitHeight + 20
+                                            radius: 12
+                                            color: root.rosePale
+                                            ColumnLayout {
+                                                id: careContent
+                                                anchors.fill: parent
+                                                anchors.margins: 10
+                                                spacing: 4
+                                                Label {
+                                                    text: "WHEN TO SEEK MEDICAL ADVICE"
+                                                    color: root.roseDeep
+                                                    font.pixelSize: 9
+                                                    font.weight: Font.DemiBold
+                                                }
+                                                Label {
+                                                    Layout.fillWidth: true
+                                                    text: symptomGuideCard.guidance.seekCare
+                                                    color: root.ink
+                                                    font.pixelSize: 11
+                                                    wrapMode: Text.WordWrap
+                                                }
+                                            }
+                                        }
+
+                                        SectionLabel { text: "SOURCES" }
+                                        Repeater {
+                                            model: symptomGuideCard.guidance.sources
+                                            delegate: Button {
+                                                required property var modelData
+                                                Layout.fillWidth: true
+                                                text: modelData.label
+                                                onClicked: Qt.openUrlExternally(modelData.url)
+                                                contentItem: Label {
+                                                    text: parent.parent.text
+                                                    color: root.roseDeep
+                                                    font.pixelSize: 11
+                                                    wrapMode: Text.WordWrap
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    StatusNote {
+                        message: root.checkinMessage
                     }
 
                     StatusNote {
@@ -1593,6 +2221,235 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 text: "Encrypted export and restore are being connected to the native app layer."
                                 color: root.muted
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 16
+                        Layout.rightMargin: 16
+                        visible: (miora.dashboard.symptomPatterns || []).length > 0
+                        implicitHeight: symptomPatternContent.implicitHeight + 34
+                        radius: 17
+                        color: root.surface
+                        border.color: root.line
+                        border.width: 1
+                        ColumnLayout {
+                            id: symptomPatternContent
+                            anchors.fill: parent
+                            anchors.margins: 17
+                            spacing: 9
+                            SectionLabel {
+                                text: "SYMPTOM PATTERNS · CYCLE DAY " + (miora.dashboard.phaseCycleDay || "")
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: "Estimated likelihood from saved check-ins. Only symptoms you have logged on this cycle day are shown."
+                                color: root.muted
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                            }
+                            Repeater {
+                                model: miora.dashboard.symptomPatterns || []
+                                delegate: InsightRow {
+                                    required property var modelData
+                                    label: modelData.label + " · " + modelData.observationsUsed + " check-ins"
+                                    value: Math.round(modelData.probability * 100) + "%"
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 16
+                        Layout.rightMargin: 16
+                        implicitHeight: recordedHistoryContent.implicitHeight + 34
+                        radius: 17
+                        color: root.surface
+                        border.color: root.line
+                        border.width: 1
+                        ColumnLayout {
+                            id: recordedHistoryContent
+                            anchors.fill: parent
+                            anchors.margins: 17
+                            spacing: 8
+                            SectionLabel { text: "RECORDED PERIOD STARTS" }
+                            Label {
+                                Layout.fillWidth: true
+                                visible: (miora.dashboard.periodStarts || []).length === 0
+                                text: "Your insights will take shape as you log period dates and daily check-ins."
+                                color: root.muted
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                            }
+                            Repeater {
+                                model: root.recentDates(miora.dashboard.periodStarts).reverse()
+                                delegate: RowLayout {
+                                    required property string modelData
+                                    Layout.fillWidth: true
+                                    spacing: 9
+                                    Rectangle {
+                                        width: 7
+                                        height: 7
+                                        radius: 4
+                                        color: root.rose
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: modelData
+                                        color: root.ink
+                                        font.pixelSize: 12
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 16
+                        Layout.rightMargin: 16
+                        implicitHeight: backupContent.implicitHeight + 36
+                        radius: 17
+                        color: root.surface
+                        border.color: root.line
+                        border.width: 1
+                        ColumnLayout {
+                            id: backupContent
+                            anchors.fill: parent
+                            anchors.margins: 17
+                            spacing: 10
+
+                            SectionLabel { text: "PRIVATE DATA RECOVERY" }
+                            Label {
+                                text: "Encrypted backup"
+                                color: root.ink
+                                font.pixelSize: 18
+                                font.weight: Font.DemiBold
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: "Export your period history and check-ins into a portable encrypted backup. Choose a passphrase you can remember; Miora cannot recover it. AES-256-GCM with PBKDF2-SHA-256 key derivation."
+                                color: root.muted
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                            }
+
+                            SectionLabel { text: "CREATE BACKUP" }
+                            TextField {
+                                Layout.fillWidth: true
+                                implicitHeight: 48
+                                placeholderText: "New passphrase · at least 12 characters"
+                                echoMode: TextInput.Password
+                                text: root.exportPassphrase
+                                onTextChanged: root.exportPassphrase = text
+                            }
+                            TextField {
+                                Layout.fillWidth: true
+                                implicitHeight: 48
+                                placeholderText: "Confirm passphrase"
+                                echoMode: TextInput.Password
+                                text: root.exportPassphraseAgain
+                                onTextChanged: root.exportPassphraseAgain = text
+                            }
+                            Button {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 48
+                                text: "Create encrypted backup"
+                                onClicked: root.createBackup()
+                                contentItem: Label {
+                                    text: parent.parent.text
+                                    color: "#FFFFFF"
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                background: Rectangle {
+                                    radius: 12
+                                    color: root.rose
+                                }
+                            }
+                            TextArea {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 150
+                                visible: root.encryptedBackupText.length > 0
+                                readOnly: true
+                                wrapMode: TextEdit.WrapAnywhere
+                                text: root.encryptedBackupText
+                                color: root.ink
+                                background: Rectangle {
+                                    radius: 12
+                                    color: root.canvas
+                                    border.color: root.line
+                                }
+                            }
+                            Button {
+                                Layout.fillWidth: true
+                                visible: root.encryptedBackupText.length > 0
+                                text: "Copy encrypted backup"
+                                onClicked: miora.copyTextToClipboard(root.encryptedBackupText)
+                            }
+
+                            Hairline {}
+                            SectionLabel { text: "RESTORE A BACKUP" }
+                            TextArea {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 135
+                                text: root.importPayload
+                                onTextChanged: root.importPayload = text
+                                placeholderText: "Paste the complete encrypted backup text here"
+                                wrapMode: TextEdit.WrapAnywhere
+                                color: root.ink
+                                background: Rectangle {
+                                    radius: 12
+                                    color: root.canvas
+                                    border.color: root.line
+                                }
+                            }
+                            TextField {
+                                Layout.fillWidth: true
+                                implicitHeight: 48
+                                placeholderText: "Backup passphrase"
+                                echoMode: TextInput.Password
+                                text: root.importPassphrase
+                                onTextChanged: root.importPassphrase = text
+                            }
+                            Button {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 48
+                                text: "Restore and replace current data"
+                                onClicked: root.restoreBackup()
+                                contentItem: Label {
+                                    text: parent.parent.text
+                                    color: "#FFFFFF"
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                background: Rectangle {
+                                    radius: 12
+                                    color: root.roseDeep
+                                }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                visible: root.backupError.length > 0
+                                text: root.backupError
+                                color: root.warning
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                visible: root.backupStatus.length > 0
+                                text: root.backupStatus
+                                color: root.sage
                                 font.pixelSize: 12
                                 wrapMode: Text.WordWrap
                             }
@@ -1716,11 +2573,7 @@ ApplicationWindow {
 
                         MouseArea {
                             anchors.fill: parent
-                            onClicked: {
-                                root.currentTab = index
-                                if (index === 2)
-                                    root.loadCheckin()
-                            }
+                            onClicked: root.navigateTo(index)
                         }
                     }
                 }
@@ -1734,6 +2587,6 @@ ApplicationWindow {
 
     Component.onCompleted: {
         miora.refresh()
-        root.loadCheckin()
+        root.loadCheckin(true)
     }
 }
