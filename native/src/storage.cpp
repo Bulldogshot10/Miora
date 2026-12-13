@@ -385,6 +385,9 @@ Database::~Database() {
 Database Database::open(const std::string& database_path, std::span<const std::uint8_t> key) {
     std::lock_guard lock(database_open_mutex);
     validate_key(key);
+    if (database_path.empty()) {
+        throw std::invalid_argument("The database path cannot be empty.");
+    }
     const std::filesystem::path path(database_path);
     if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path());
     const WipeString key_encoded(hex_key(key));
@@ -543,7 +546,16 @@ void Repository::save_daily_checkin(
     if (symptoms.size() > 5U) throw std::runtime_error("A check-in cannot contain more than five symptoms.");
     std::set<SymptomCode> seen;
     for (const auto& symptom : symptoms) {
-        if (!seen.insert(symptom.code).second) throw std::runtime_error("A check-in contains a duplicate symptom.");
+        if (symptom_key(symptom.code).empty()) {
+            throw std::runtime_error("A check-in contains an unknown symptom code.");
+        }
+        const auto severity = static_cast<std::int32_t>(symptom.severity);
+        if (severity < 1 || severity > 3) {
+            throw std::runtime_error("A check-in contains an invalid symptom severity.");
+        }
+        if (!seen.insert(symptom.code).second) {
+            throw std::runtime_error("A check-in contains a duplicate symptom.");
+        }
     }
 
     auto* db = database_.handle();
@@ -689,7 +701,16 @@ void Repository::restore_backup_snapshot(
         if (record.symptoms.size() > 5U) throw std::runtime_error("A backup check-in contains too many symptoms.");
         std::set<SymptomCode> symptom_codes;
         for (const auto& symptom : record.symptoms) {
-            if (!symptom_codes.insert(symptom.code).second) throw std::runtime_error("A backup check-in contains a duplicate symptom.");
+            if (symptom_key(symptom.code).empty()) {
+                throw std::runtime_error("A backup check-in contains an unknown symptom code.");
+            }
+            const auto severity = static_cast<std::int32_t>(symptom.severity);
+            if (severity < 1 || severity > 3) {
+                throw std::runtime_error("A backup check-in contains an invalid symptom severity.");
+            }
+            if (!symptom_codes.insert(symptom.code).second) {
+                throw std::runtime_error("A backup check-in contains a duplicate symptom.");
+            }
         }
     }
 

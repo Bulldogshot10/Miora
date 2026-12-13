@@ -272,8 +272,15 @@ std::optional<double> median_absolute_deviation(const std::vector<double>& value
 CycleLengthPosterior::CycleLengthPosterior(std::uint32_t min_days, std::uint32_t max_days, double prior_per_day)
     : min_days_(min_days), max_days_(max_days), counts_(), prior_per_day_(prior_per_day) {
     if (min_days > max_days) throw std::invalid_argument("minimum must not exceed maximum");
-    if (prior_per_day <= 0.0) throw std::invalid_argument("prior weight must be positive");
-    counts_.resize(static_cast<std::size_t>(max_days - min_days + 1U), 0U);
+    if (!std::isfinite(prior_per_day) || prior_per_day <= 0.0) {
+        throw std::invalid_argument("prior weight must be finite and positive");
+    }
+    const auto count = static_cast<std::uint64_t>(max_days) -
+        static_cast<std::uint64_t>(min_days) + 1U;
+    if (count > counts_.max_size()) {
+        throw std::length_error("cycle-length posterior range is too large");
+    }
+    counts_.resize(static_cast<std::size_t>(count), 0U);
 }
 
 bool CycleLengthPosterior::observe(std::uint32_t days) {
@@ -294,8 +301,9 @@ std::optional<double> CycleLengthPosterior::probability(std::uint32_t days) cons
 std::vector<std::pair<std::uint32_t, double>> CycleLengthPosterior::distribution() const {
     std::vector<std::pair<std::uint32_t, double>> result;
     result.reserve(counts_.size());
-    for (std::uint32_t day = min_days_; day <= max_days_; ++day) {
-        result.emplace_back(day, *probability(day));
+    for (std::uint64_t day = min_days_; day <= static_cast<std::uint64_t>(max_days_); ++day) {
+        const auto cycle_day_value = static_cast<std::uint32_t>(day);
+        result.emplace_back(cycle_day_value, *probability(cycle_day_value));
     }
     return result;
 }
@@ -335,6 +343,11 @@ ChangepointResult detect_cycle_regimes(const std::vector<double>& values) {
     constexpr double observation_variance = 16.0;
 
     if (values.empty()) return {};
+    for (const double value : values) {
+        if (!std::isfinite(value)) {
+            throw std::invalid_argument("Changepoint observations must be finite.");
+        }
+    }
     std::vector<RunState> states{{1U, 1.0, 1.0, values.front()}};
     for (std::size_t value_index = 1; value_index < values.size(); ++value_index) {
         const double value = values[value_index];
@@ -394,16 +407,33 @@ double HierarchicalPosterior::predictive_cdf(double value) const {
 
 HierarchicalPosterior infer_cycle_length(
     const std::vector<double>& lengths, const std::vector<double>& regime_weights, PopulationPrior prior) {
-    const double between_variance = std::max(prior.between_person_sd * prior.between_person_sd, 1e-6);
-    const double within_variance = std::max(prior.within_person_sd * prior.within_person_sd, 1e-6);
+    if (!std::isfinite(prior.mean_cycle_days) ||
+        !std::isfinite(prior.between_person_sd) ||
+        !std::isfinite(prior.within_person_sd) ||
+        !std::isfinite(prior.prior_strength) ||
+        prior.between_person_sd <= 0.0 ||
+        prior.within_person_sd <= 0.0 ||
+        prior.prior_strength < 0.0) {
+        throw std::invalid_argument("Population prior parameters must be finite and valid.");
+    }
+    const double between_variance = prior.between_person_sd * prior.between_person_sd;
+    const double within_variance = prior.within_person_sd * prior.within_person_sd;
     const double prior_precision = 1.0 / between_variance;
     double precision = prior_precision;
     double weighted_sum = prior.mean_cycle_days * prior_precision;
     double effective = 0.0;
     for (std::size_t index = 0; index < lengths.size(); ++index) {
-        const double weight = std::clamp(index < regime_weights.size() ? regime_weights[index] : 1.0, 0.0, 1.0);
+        const double raw_weight = index < regime_weights.size() ? regime_weights[index] : 1.0;
+        if (!std::isfinite(raw_weight)) {
+            throw std::invalid_argument("Cycle regime weights must be finite.");
+        }
+        const double weight = std::clamp(raw_weight, 0.0, 1.0);
         const double length = lengths[index];
-        if (!std::isfinite(length) || weight <= 0.0) continue;
+        if (!std::isfinite(length)) continue;
+        if (length <= 0.0) {
+            throw std::invalid_argument("Completed cycle lengths must be positive.");
+        }
+        if (weight <= 0.0) continue;
         const double observation_precision = weight / within_variance;
         precision += observation_precision;
         weighted_sum += length * observation_precision;
@@ -423,7 +453,8 @@ HierarchicalPosterior infer_cycle_length(
 std::optional<double> hierarchical_binary_probability(
     std::size_t matching_successes, std::size_t matching_trials,
     std::size_t other_successes, std::size_t other_trials, double prior_strength) {
-    if (matching_trials == 0 || matching_successes > matching_trials || other_successes > other_trials) {
+    if (matching_trials == 0 || matching_successes > matching_trials || other_successes > other_trials ||
+        !std::isfinite(prior_strength) || prior_strength < 0.0) {
         return std::nullopt;
     }
     const double other_rate = (static_cast<double>(other_successes) + 1.0) /
@@ -441,11 +472,26 @@ std::optional<SurvivalForecast> predict_next_cycle(
     std::optional<double> censored_age,
     const HierarchicalPosterior& hierarchical) {
     if (completed_lengths.size() < 2U) return std::nullopt;
+    if (!std::isfinite(hierarchical.mean_cycle_days) ||
+        !std::isfinite(hierarchical.predictive_sd) ||
+        hierarchical.predictive_sd <= 0.0 ||
+        !std::isfinite(hierarchical.prior_strength) ||
+        hierarchical.prior_strength < 0.0) {
+        throw std::invalid_argument("Hierarchical forecast parameters must be finite and valid.");
+    }
     std::vector<std::pair<double, double>> events;
     for (std::size_t index = 0; index < completed_lengths.size(); ++index) {
         const double length = completed_lengths[index];
-        const double weight = std::clamp(index < regime_weights.size() ? regime_weights[index] : 1.0, 0.02, 1.0);
-        if (std::isfinite(length) && length > 0.0) events.emplace_back(length, weight);
+        const double raw_weight = index < regime_weights.size() ? regime_weights[index] : 1.0;
+        if (!std::isfinite(raw_weight)) {
+            throw std::invalid_argument("Cycle regime weights must be finite.");
+        }
+        const double weight = std::clamp(raw_weight, 0.02, 1.0);
+        if (!std::isfinite(length)) continue;
+        if (length <= 0.0) {
+            throw std::invalid_argument("Completed cycle lengths must be positive.");
+        }
+        events.emplace_back(length, weight);
     }
     const double effective_events = std::accumulate(events.begin(), events.end(), 0.0,
         [](double sum, const auto& event) { return sum + event.second; });

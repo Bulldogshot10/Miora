@@ -113,6 +113,48 @@ void test_rolling_origin_validation() {
     assert(!miora::evaluate_rolling_origin_with(starts, 2U, 0U).has_value());
 }
 
+void test_rejects_nonfinite_engine_inputs() {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+
+    bool rejected = false;
+    try {
+        static_cast<void>(miora::CycleLengthPosterior{15U, 60U, nan});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+
+    rejected = false;
+    try {
+        static_cast<void>(miora::detect_cycle_regimes({28.0, nan}));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+
+    const std::vector<double> lengths{28.0, 30.0};
+    miora::PopulationPrior invalid_prior;
+    invalid_prior.within_person_sd = nan;
+    rejected = false;
+    try {
+        static_cast<void>(miora::infer_cycle_length(lengths, {1.0, 1.0}, invalid_prior));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+
+    const auto posterior = miora::infer_cycle_length(lengths, {1.0, 1.0});
+    rejected = false;
+    try {
+        static_cast<void>(miora::predict_next_cycle(lengths, {nan, 1.0}, std::nullopt, posterior));
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+
+    assert(!miora::hierarchical_binary_probability(1U, 1U, 0U, 0U, nan).has_value());
+}
+
 void test_symptom_model_hides_unreported_days() {
     const std::vector<miora::SymptomObservation> observations{
         {12U, false}, {12U, false}, {13U, true}, {13U, false}
@@ -130,6 +172,7 @@ int main() {
     test_changepoint_weights();
     test_prediction_and_phase();
     test_rolling_origin_validation();
+    test_rejects_nonfinite_engine_inputs();
     test_symptom_model_hides_unreported_days();
     std::cout << "Miora native core tests passed.\n";
 }
