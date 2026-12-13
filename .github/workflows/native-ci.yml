@@ -129,9 +129,14 @@ jobs:
         run: |
           set -euo pipefail
           aar="$RUNNER_TEMP/sqlcipher-android-4.21.0.aar"
-          curl --fail --location --retry 3 \
-            "https://repo.maven.apache.org/maven2/net/zetetic/sqlcipher-android/4.21.0/sqlcipher-android-4.21.0.aar" \
-            --output "$aar"
+          artifact_path="net/zetetic/sqlcipher-android/4.21.0/sqlcipher-android-4.21.0.aar"
+          if ! curl --fail --location --retry 5 --retry-all-errors --retry-delay 2 \
+            "https://maven-central.storage-download.googleapis.com/maven2/$artifact_path" \
+            --output "$aar"; then
+            curl --fail --location --retry 5 --retry-all-errors --retry-delay 2 \
+              "https://repo.maven.apache.org/maven2/$artifact_path" \
+              --output "$aar"
+          fi
           mkdir -p "$RUNNER_TEMP/sqlcipher"
           unzip -p "$aar" jni/arm64-v8a/libsqlcipher.so > "$RUNNER_TEMP/sqlcipher/libsqlcipher.so"
           test -s "$RUNNER_TEMP/sqlcipher/libsqlcipher.so"
@@ -231,9 +236,14 @@ jobs:
         run: |
           set -euo pipefail
           aar="$RUNNER_TEMP/sqlcipher-android-4.21.0.aar"
-          curl --fail --location --retry 3 \
-            "https://repo.maven.apache.org/maven2/net/zetetic/sqlcipher-android/4.21.0/sqlcipher-android-4.21.0.aar" \
-            --output "$aar"
+          artifact_path="net/zetetic/sqlcipher-android/4.21.0/sqlcipher-android-4.21.0.aar"
+          if ! curl --fail --location --retry 5 --retry-all-errors --retry-delay 2 \
+            "https://maven-central.storage-download.googleapis.com/maven2/$artifact_path" \
+            --output "$aar"; then
+            curl --fail --location --retry 5 --retry-all-errors --retry-delay 2 \
+              "https://repo.maven.apache.org/maven2/$artifact_path" \
+              --output "$aar"
+          fi
           mkdir -p "$RUNNER_TEMP/sqlcipher"
           unzip -p "$aar" jni/x86_64/libsqlcipher.so > "$RUNNER_TEMP/sqlcipher/libsqlcipher.so"
           test -s "$RUNNER_TEMP/sqlcipher/libsqlcipher.so"
@@ -307,7 +317,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none
           script: |
-            set -euo pipefail
+            set -eu
             mkdir -p artifacts/emulator
             capture_state() {
               timeout 45s adb logcat -d -v threadtime > artifacts/emulator/logcat.txt || true
