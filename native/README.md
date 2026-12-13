@@ -30,7 +30,7 @@ ctest --test-dir build/native --output-on-failure
 
 ## Android build
 
-The reproducible ARM64 debug APK build runs through GitHub Actions. It installs Qt 6.12 Android ARM64, NDK 30.0.16248370, JDK 21, Android API 37, and SQLCipher Android 4.21.0. The SQLCipher shared library is linked into the native app and bundled into the APK. The app uses Android Keystore to unwrap the 32-byte SQLCipher key before opening the database.
+The reproducible ARM64 debug APK build runs through GitHub Actions. It installs Qt 6.12 Android ARM64, NDK 30.0.16248370, JDK 21, Android API 36, and SQLCipher Android 4.21.0. SQLCipher is declared as a Gradle Maven dependency so the APK includes its Java/JNI classes, transitive Android dependencies, and ABI-specific native library. The C++ storage layer links against the matching ABI library at build time. The app uses Android Keystore to unwrap the 32-byte SQLCipher key before opening the database.
 
 ## Security compatibility
 

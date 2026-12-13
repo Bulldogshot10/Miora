@@ -23,7 +23,7 @@ dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])
     //noinspection GradleDependency
     implementation 'androidx.core:core:1.17.0'
-    // Provides SQLiteCustomFunction and the matching Android JNI bridge classes.
+    // Includes SQLiteCustomFunction, JNI bridge classes, native code and POM dependencies.
     implementation 'net.zetetic:sqlcipher-android:4.21.0'
 }
 
