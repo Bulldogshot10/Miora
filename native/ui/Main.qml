@@ -473,6 +473,39 @@ ApplicationWindow {
         }
     }
 
+    component TabPageHost: Item {
+        id: tabPageHost
+
+        required property Component pageComponent
+        required property bool pageActive
+        required property bool asynchronousLoad
+
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+
+        Loader {
+            id: pageLoader
+            anchors.fill: parent
+            active: tabPageHost.pageActive
+            asynchronous: tabPageHost.asynchronousLoad
+            sourceComponent: tabPageHost.pageComponent
+        }
+
+        BusyIndicator {
+            anchors.centerIn: parent
+            running: pageLoader.status === Loader.Loading
+            visible: running
+        }
+
+        Label {
+            anchors.centerIn: parent
+            visible: pageLoader.status === Loader.Error
+            text: "This screen could not be loaded."
+            color: root.warning
+            font.pixelSize: 13
+        }
+    }
+
     component PageHeading: ColumnLayout {
         required property string eyebrow
         required property string titleText
@@ -2715,32 +2748,28 @@ ScrollView {
             Layout.fillWidth: true
             Layout.fillHeight: true
             currentIndex: root.currentTab
-            Loader {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                active: root.visitedTabs[0]
-                sourceComponent: homePageComponent
+            TabPageHost {
+                pageComponent: homePageComponent
+                pageActive: root.visitedTabs[0]
+                asynchronousLoad: false
             }
 
-            Loader {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                active: root.visitedTabs[1]
-                sourceComponent: calendarPageComponent
+            TabPageHost {
+                pageComponent: calendarPageComponent
+                pageActive: root.visitedTabs[1]
+                asynchronousLoad: true
             }
 
-            Loader {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                active: root.visitedTabs[2]
-                sourceComponent: checkinPageComponent
+            TabPageHost {
+                pageComponent: checkinPageComponent
+                pageActive: root.visitedTabs[2]
+                asynchronousLoad: true
             }
 
-            Loader {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                active: root.visitedTabs[3]
-                sourceComponent: insightsPageComponent
+            TabPageHost {
+                pageComponent: insightsPageComponent
+                pageActive: root.visitedTabs[3]
+                asynchronousLoad: true
             }
         }
 
