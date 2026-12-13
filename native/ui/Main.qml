@@ -427,6 +427,7 @@ ApplicationWindow {
     Dialog {
         id: discardChangesDialog
         modal: true
+        width: Math.min(root.width - 40, 360)
         title: "Discard unsaved check-in?"
         standardButtons: Dialog.Discard | Dialog.Cancel
         onAccepted: {
@@ -461,6 +462,7 @@ ApplicationWindow {
     Dialog {
         id: restoreConfirmationDialog
         modal: true
+        width: Math.min(root.width - 40, 360)
         title: "Replace local history?"
         standardButtons: Dialog.Yes | Dialog.No
         onAccepted: root.performBackupRestore()
