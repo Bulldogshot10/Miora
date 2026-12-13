@@ -78,6 +78,25 @@ ApplicationWindow {
             "dddd, d MMMM yyyy")
     }
 
+    function containsDate(dates, isoDate) {
+        if (!dates)
+            return false
+        for (let index = 0; index < dates.length; ++index) {
+            if (dates[index] === isoDate)
+                return true
+        }
+        return false
+    }
+
+    function recentDates(dates) {
+        const result = []
+        if (!dates)
+            return result
+        for (let index = dates.length - 1; index >= 0 && result.length < 3; --index)
+            result.push(dates[index])
+        return result
+    }
+
     function calendarDays() {
         const parts = root.calendarMonth.split("-")
         const year = Number(parts[0])
@@ -100,8 +119,8 @@ ApplicationWindow {
                 inMonth: date.getFullYear() === year && date.getMonth() === month - 1,
                 isToday: isoDate === today,
                 isSelected: isoDate === root.calendarSelectedDate,
-                isPeriodStart: periodStarts.indexOf(isoDate) >= 0,
-                hasCheckin: checkinDates.indexOf(isoDate) >= 0
+                isPeriodStart: root.containsDate(periodStarts, isoDate),
+                hasCheckin: root.containsDate(checkinDates, isoDate)
             })
         }
         return days
@@ -117,9 +136,9 @@ ApplicationWindow {
     }
 
     readonly property bool selectedHasPeriodStart:
-        (miora.dashboard.periodStarts || []).indexOf(calendarSelectedDate) >= 0
+        root.containsDate(miora.dashboard.periodStarts, calendarSelectedDate)
     readonly property bool selectedHasCheckin:
-        (miora.dashboard.checkinDates || []).indexOf(calendarSelectedDate) >= 0
+        root.containsDate(miora.dashboard.checkinDates, calendarSelectedDate)
 
     function toggleSymptom(code, checked) {
         const next = selectedSymptoms.slice()
@@ -947,7 +966,7 @@ ApplicationWindow {
                             }
 
                             Repeater {
-                                model: (miora.dashboard.periodStarts || []).slice(-3).reverse()
+                                model: root.recentDates(miora.dashboard.periodStarts)
                                 delegate: RowLayout {
                                     required property string modelData
                                     Layout.fillWidth: true
@@ -974,7 +993,7 @@ ApplicationWindow {
                             }
 
                             Repeater {
-                                model: (miora.dashboard.checkinDates || []).slice(-3).reverse()
+                                model: root.recentDates(miora.dashboard.checkinDates)
                                 delegate: RowLayout {
                                     required property string modelData
                                     Layout.fillWidth: true
