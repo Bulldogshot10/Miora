@@ -42,6 +42,12 @@ capture_screenshot() {
   local name="$1"
   timeout 30s adb shell screencap -p "/sdcard/miora-$name.png"
   timeout 30s adb pull "/sdcard/miora-$name.png" "artifacts/emulator/$name.png"
+  local screenshot_size
+  screenshot_size="$(stat -c '%s' "artifacts/emulator/$name.png")"
+  if (( screenshot_size < 40000 )); then
+    echo "::error::Screenshot $name is only $screenshot_size bytes; the Qt UI may be blank or not rendered."
+    return 1
+  fi
 }
 
 capture_screenshot first-launch
