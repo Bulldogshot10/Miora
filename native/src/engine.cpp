@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <limits>
 #include <numeric>
@@ -19,9 +20,28 @@ double normal_log_pdf(double value, double center, double sd) {
     return -0.5 * (std::log(2.0 * pi * variance) + difference * difference / variance);
 }
 
+std::uint64_t total_order_key(double value) noexcept {
+    const auto bits = std::bit_cast<std::uint64_t>(value);
+    constexpr std::uint64_t sign_bit = std::uint64_t{1} << 63U;
+    return (bits & sign_bit) != 0U ? ~bits : (bits ^ sign_bit);
+}
+
+double rust_compatible_erf(double value) {
+    // Keep the same approximation as src/engine/math.rs so the C++ port
+    // retains the reference engine's floating-point behavior.
+    const double sign = value < 0.0 ? -1.0 : 1.0;
+    const double x = std::abs(value);
+    const double t = 1.0 / (1.0 + 0.3275911 * x);
+    const double polynomial =
+        (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t
+            - 0.284496736) * t + 0.254829592) * t;
+    return sign * (1.0 - polynomial * std::exp(-x * x));
+}
+
 double normal_cdf(double value, double center, double sd) {
     if (sd <= 0.0) return value < center ? 0.0 : 1.0;
-    return 0.5 * (1.0 + std::erf((value - center) / (sd * std::sqrt(2.0))));
+    const double z = (value - center) / (sd * std::sqrt(2.0));
+    return 0.5 * (1.0 + rust_compatible_erf(z));
 }
 
 double log_gamma(double value) {
@@ -164,7 +184,13 @@ std::optional<std::pair<Model, double>> fit_model(
 
 template <typename Cdf>
 std::optional<std::uint32_t> quantile_day(Cdf&& cdf, double censor_day, double probability) {
-    const auto first_day = static_cast<std::uint32_t>(std::floor(std::max(censor_day, 0.0))) + 1U;
+    if (!std::isfinite(censor_day) || !std::isfinite(probability) ||
+        censor_day >= 240.0 || probability < 0.0 || probability > 1.0) {
+        return std::nullopt;
+    }
+    const double first_day_value = std::floor(std::max(censor_day, 0.0)) + 1.0;
+    if (first_day_value > 240.0) return std::nullopt;
+    const auto first_day = static_cast<std::uint32_t>(first_day_value);
     for (std::uint32_t day = first_day; day <= 240U; ++day) {
         if (cdf(static_cast<double>(day)) >= probability) return day;
     }
@@ -254,7 +280,9 @@ std::optional<double> mean(const std::vector<double>& values) {
 std::optional<double> median(const std::vector<double>& values) {
     if (values.empty()) return std::nullopt;
     auto sorted = values;
-    std::sort(sorted.begin(), sorted.end());
+    std::sort(sorted.begin(), sorted.end(), [](double left, double right) {
+        return total_order_key(left) < total_order_key(right);
+    });
     const auto middle = sorted.size() / 2U;
     if (sorted.size() % 2U == 0U) return (sorted[middle - 1U] + sorted[middle]) / 2.0;
     return sorted[middle];
