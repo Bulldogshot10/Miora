@@ -4,9 +4,14 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSGRendererInterface>
 #include <QUrl>
 
 int main(int argc, char* argv[]) {
+#if defined(MIORA_FORCE_SOFTWARE_RENDERER)
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+#endif
     QGuiApplication application(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("Bulldogshot10"));
     QCoreApplication::setApplicationName(QStringLiteral("Miora"));
