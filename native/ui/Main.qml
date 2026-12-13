@@ -319,6 +319,7 @@ ApplicationWindow {
                     }
                     Label {
                         text: "CYCLE & WELLNESS JOURNAL"
+                        visible: root.width >= 390
                         color: root.muted
                         font.pixelSize: 8
                         font.weight: Font.DemiBold
@@ -863,7 +864,7 @@ ApplicationWindow {
                                         root.currentTab = 2
                                     }
                                     contentItem: Label {
-                                        text: parent.parent.text
+                                        text: parent.text
                                         color: "#FFFFFF"
                                         font.pixelSize: 12
                                         font.weight: Font.DemiBold
@@ -887,7 +888,7 @@ ApplicationWindow {
                                         root.currentTab = 0
                                     }
                                     contentItem: Label {
-                                        text: parent.parent.text
+                                        text: parent.text
                                         color: root.roseDeep
                                         font.pixelSize: 12
                                         font.weight: Font.DemiBold
