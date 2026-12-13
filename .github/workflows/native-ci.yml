@@ -271,7 +271,8 @@ jobs:
             -DMIORA_BUILD_TESTS=OFF \
             -DMIORA_BUILD_STORAGE=ON \
             -DMIORA_BUILD_BACKUP=OFF \
-            -DMIORA_BUILD_APP=ON
+            -DMIORA_BUILD_APP=ON \
+            -DMIORA_FORCE_SOFTWARE_RENDERER=ON
 
       - name: Build emulator debug APK
         run: cmake --build build/android-x86_64 --target apk --parallel 2
