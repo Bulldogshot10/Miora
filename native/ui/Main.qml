@@ -1599,11 +1599,15 @@ ApplicationWindow {
                                         { score: 5, label: "Great" }
                                     ]
                                     delegate: Button {
+                                        id: moodChoice
                                         required property var modelData
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: 48
                                         checkable: false
-                                        checked: Math.round(root.moodScore) === modelData.score
+                                        property bool selected:
+                                            Math.round(root.moodScore) === modelData.score
+                                        enabled: !root.checkinLoadError
+                                            && root.checkinDate === root.committedCheckinDate
                                         text: modelData.label
                                         onClicked: {
                                             root.moodScore = modelData.score
@@ -1611,17 +1615,17 @@ ApplicationWindow {
                                         }
                                         contentItem: Label {
                                             text: parent.parent.text
-                                            color: parent.parent.checked ? "#FFFFFF" : root.ink
+                                            color: moodChoice.selected ? "#FFFFFF" : root.ink
                                             font.pixelSize: 12
-                                            font.weight: parent.parent.checked
+                                            font.weight: moodChoice.selected
                                                 ? Font.DemiBold : Font.Medium
                                             horizontalAlignment: Text.AlignHCenter
                                             verticalAlignment: Text.AlignVCenter
                                         }
                                         background: Rectangle {
                                             radius: 12
-                                            color: parent.checked ? root.rose : root.canvas
-                                            border.color: parent.checked ? root.rose : root.line
+                                            color: moodChoice.selected ? root.rose : root.canvas
+                                            border.color: moodChoice.selected ? root.rose : root.line
                                             border.width: 1
                                         }
                                     }
@@ -1670,6 +1674,8 @@ ApplicationWindow {
                                 to: 5
                                 stepSize: 1
                                 value: root.energyScore
+                                enabled: !root.checkinLoadError
+                                    && root.checkinDate === root.committedCheckinDate
                                 onMoved: {
                                     root.energyScore = value
                                     root.checkinDirty = true
@@ -1706,13 +1712,13 @@ ApplicationWindow {
                             RowLayout {
                                 Layout.fillWidth: true
                                 Label {
-                                    text: "Drained"
+                                    text: "Very low"
                                     color: root.muted
                                     font.pixelSize: 10
                                 }
                                 Item { Layout.fillWidth: true }
                                 Label {
-                                    text: "Energized"
+                                    text: "Very high"
                                     color: root.muted
                                     font.pixelSize: 10
                                 }
@@ -1749,6 +1755,8 @@ ApplicationWindow {
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: 48
                                         checkable: false
+                                        enabled: !root.checkinLoadError
+                                            && root.checkinDate === root.committedCheckinDate
                                         onClicked: root.toggleSymptom(modelData.code, !selected)
 
                                         contentItem: RowLayout {
@@ -1821,6 +1829,8 @@ ApplicationWindow {
                                         ComboBox {
                                             Layout.preferredWidth: 132
                                             implicitHeight: 44
+                                            enabled: !root.checkinLoadError
+                                                && root.checkinDate === root.committedCheckinDate
                                             model: ["Mild", "Moderate", "Severe"]
                                             currentIndex: (root.symptomSeverities[modelData] || 1) - 1
                                             onActivated: root.setSymptomSeverity(modelData, currentIndex + 1)
@@ -2284,6 +2294,14 @@ ApplicationWindow {
                                     radius: 12
                                     color: root.rose
                                 }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                visible: root.encryptedBackupText.length > 0
+                                text: "Copy the entire text, including its opening and closing braces. Store it in a password manager or separate file, not beside the passphrase."
+                                color: root.muted
+                                font.pixelSize: 11
+                                wrapMode: Text.WordWrap
                             }
                             TextArea {
                                 Layout.fillWidth: true
