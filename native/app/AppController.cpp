@@ -307,14 +307,14 @@ void AppController::updateDashboard(const miora::DashboardSnapshot& snapshot) {
             to_qstring(snapshot.bleeding_prompt->check_date.to_string()));
         next.insert(QStringLiteral("predictedBleedingDuration"),
             snapshot.bleeding_prompt->predicted_bleeding_duration_days);
-        next.insert(QStringLiteral("completedBleedingDurationsUsed"),
+        next.insert(QStringLiteral("bleedingPromptCompletedDurationsUsed"),
             QVariant::fromValue(static_cast<qulonglong>(
                 snapshot.bleeding_prompt->completed_bleeding_durations_used)));
     } else {
         next.insert(QStringLiteral("bleedingPromptPeriodStart"), QString{});
         next.insert(QStringLiteral("bleedingPromptDate"), QString{});
         next.insert(QStringLiteral("predictedBleedingDuration"), 0);
-        next.insert(QStringLiteral("completedBleedingDurationsUsed"), 0);
+        next.insert(QStringLiteral("bleedingPromptCompletedDurationsUsed"), 0);
     }
 
     dashboard_ = std::move(next);

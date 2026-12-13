@@ -1762,7 +1762,7 @@ ApplicationWindow {
                                                 border.width: 1
                                                 Label {
                                                     anchors.centerIn: parent
-                                                    visible: parent.parent.symptomChoice.selected
+                                                    visible: symptomChoice.selected
                                                     text: "✓"
                                                     color: "#FFFFFF"
                                                     font.pixelSize: 13
