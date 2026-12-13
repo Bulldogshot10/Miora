@@ -80,6 +80,23 @@ timeout 15s adb shell am force-stop com.bulldogshot10.miora
 sleep 1
 launch_and_assert second
 
+# Exercise the same action handler used by the launcher widget. The debug-only
+# receiver verifies encrypted drafts, the native SQLCipher bridge, save/read
+# round-trip, and protection against stale PendingIntents crossing midnight.
+adb logcat -c
+timeout 20s adb shell am broadcast \
+  -n com.bulldogshot10.miora/.MioraWidgetSmokeTestReceiver \
+  -a com.bulldogshot10.miora.CI_WIDGET_ACTION_ROUND_TRIP \
+  --eia appWidgetIds 31415
+sleep 5
+timeout 30s adb logcat -d -s MioraWidget:D > artifacts/emulator/widget-smoke.log
+if ! grep -Fq "widget_action_round_trip_ok" artifacts/emulator/widget-smoke.log; then
+  echo "::error::Native Android widget round-trip smoke test did not complete successfully."
+  cat artifacts/emulator/widget-smoke.log
+  capture_state
+  exit 1
+fi
+
 capture_state
 if grep -E 'FATAL EXCEPTION|Fatal signal [0-9]+|Process: com[.]bulldogshot10[.]miora' \
   artifacts/emulator/logcat.txt; then

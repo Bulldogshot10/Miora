@@ -112,6 +112,25 @@ if(MIORA_BUILD_APP)
             QT_ANDROID_MIN_SDK_VERSION 28
             QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
         )
+
+        # AppWidgetProvider stays a small Android framework adapter. It calls
+        # this JNI bridge; persistence, validation and domain state live in C++.
+        add_library(miora_widget SHARED android/widget/MioraWidgetNative.cpp)
+        add_library(Miora::Widget ALIAS miora_widget)
+        target_compile_features(miora_widget PRIVATE cxx_std_20)
+        target_include_directories(miora_widget PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+        target_link_libraries(miora_widget PRIVATE Miora::Core)
+        set_target_properties(miora_widget PROPERTIES
+            CXX_EXTENSIONS OFF
+            POSITION_INDEPENDENT_CODE ON
+            OUTPUT_NAME "miora_widget"
+        )
+
+        # Extra libs are deployed to APK libs/ and loaded by Qt at startup.
+        # Keep the target dependency explicit so packaging cannot race the build.
+        set_property(TARGET miora_app APPEND PROPERTY
+            QT_ANDROID_EXTRA_LIBS "$<TARGET_FILE:miora_widget>")
+        add_dependencies(miora_app miora_widget)
     endif()
 
     qt_finalize_executable(miora_app)

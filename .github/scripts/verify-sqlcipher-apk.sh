@@ -15,6 +15,7 @@ tools_dir="$ANDROID_HOME/build-tools/$build_tools"
 badging="$("$tools_dir/aapt" dump badging "$apk")"
 grep -F "package: name='com.bulldogshot10.miora'" <<< "$badging"
 unzip -l "$apk" | grep -F "lib/$abi/libsqlcipher.so"
+unzip -l "$apk" | grep -F "lib/$abi/libmiora_widget.so"
 
 class_found=false
 tmp_dex="$(mktemp)"
