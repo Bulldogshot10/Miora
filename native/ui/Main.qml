@@ -185,7 +185,7 @@ ApplicationWindow {
             wrapMode: Text.WordWrap
         }
         Label {
-            Layout.maximumWidth: parent.width * 0.48
+            Layout.maximumWidth: 150
             text: parent.value
             color: root.ink
             font.pixelSize: 13
