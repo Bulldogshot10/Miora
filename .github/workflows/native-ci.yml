@@ -189,3 +189,162 @@ jobs:
           path: build/android/**/*.apk
           if-no-files-found: error
           retention-days: 14
+android-emulator:
+    name: Build and launch Qt Android app in x86_64 emulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK and NDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes curl unzip zip ninja-build libsqlcipher-dev
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;30.0.16248370"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - name: Install Qt 6.12 Android x86_64 kit and host tools
+        id: qt-android
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.12.0
+          host: all_os
+          target: android
+          arch: android_x86_64
+
+      - name: Fetch SQLCipher Android x86_64 native library
+        run: |
+          set -euo pipefail
+          aar="$RUNNER_TEMP/sqlcipher-android-4.21.0.aar"
+          curl --fail --location --retry 3 \
+            "https://repo.maven.apache.org/maven2/net/zetetic/sqlcipher-android/4.21.0/sqlcipher-android-4.21.0.aar" \
+            --output "$aar"
+          mkdir -p "$RUNNER_TEMP/sqlcipher"
+          unzip -p "$aar" jni/x86_64/libsqlcipher.so > "$RUNNER_TEMP/sqlcipher/libsqlcipher.so"
+          test -s "$RUNNER_TEMP/sqlcipher/libsqlcipher.so"
+          test -f /usr/include/sqlcipher/sqlite3.h
+          "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" \
+            -D "$RUNNER_TEMP/sqlcipher/libsqlcipher.so" | grep -E ' [TDB] sqlite3_exec$'
+          echo "SQLCIPHER_INCLUDE_DIR=/usr/include/sqlcipher" >> "$GITHUB_ENV"
+          echo "SQLCIPHER_LIBRARY=$RUNNER_TEMP/sqlcipher/libsqlcipher.so" >> "$GITHUB_ENV"
+
+      - name: Configure native Android x86_64 application
+        env:
+          QT_ANDROID_ROOT: ${{ steps.qt-android.outputs.qt-root-dir }}
+          QT_HOST_PATH: ${{ steps.qt-android.outputs.qt-host-path }}
+        run: |
+          set -euo pipefail
+          test -x "$QT_ANDROID_ROOT/bin/qt-cmake"
+          test -d "$QT_HOST_PATH"
+          "$QT_ANDROID_ROOT/bin/qt-cmake" \
+            -S native \
+            -B build/android-x86_64 \
+            -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DANDROID_ABI=x86_64 \
+            -DANDROID_PLATFORM=android-28 \
+            -DQT_HOST_PATH="$QT_HOST_PATH" \
+            -DSQLCIPHER_INCLUDE_DIR="$SQLCIPHER_INCLUDE_DIR" \
+            -DSQLCIPHER_LIBRARY="$SQLCIPHER_LIBRARY" \
+            -DMIORA_BUILD_TESTS=OFF \
+            -DMIORA_BUILD_STORAGE=ON \
+            -DMIORA_BUILD_BACKUP=OFF \
+            -DMIORA_BUILD_APP=ON
+
+      - name: Build emulator debug APK
+        run: cmake --build build/android-x86_64 --target apk --parallel 2
+
+      - name: Verify emulator APK
+        run: |
+          set -euo pipefail
+          mapfile -d '' apks < <(find build/android-x86_64 -type f -path '*/debug/*.apk' -print0)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "::error::Qt Android x86_64 build produced no debug APK."
+            find build/android-x86_64 -type f -name '*.apk' -print
+            exit 1
+          fi
+          apk="${apks[0]}"
+          badging="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk")"
+          grep -F "package: name='com.bulldogshot10.miora'" <<< "$badging"
+          unzip -l "$apk" | grep -F "lib/x86_64/libsqlcipher.so"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          echo "MIORA_EMULATOR_APK=$PWD/$apk" >> "$GITHUB_ENV"
+
+      - name: Launch app twice and verify Android runtime in emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none
+          script: |
+            set -euo pipefail
+            mkdir -p artifacts/emulator
+            adb wait-for-device
+            adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 1; done'
+            adb logcat -c
+            adb install -r "$MIORA_EMULATOR_APK"
+
+            capture_state() {
+              adb logcat -d -v threadtime > artifacts/emulator/logcat.txt || true
+              adb shell dumpsys activity activities > artifacts/emulator/activities.txt || true
+              adb shell dumpsys meminfo com.bulldogshot10.miora > artifacts/emulator/meminfo.txt || true
+            }
+            trap capture_state EXIT
+
+            launch_and_assert() {
+              label="$1"
+              adb shell monkey -p com.bulldogshot10.miora -c android.intent.category.LAUNCHER 1 \
+                2>&1 | tee "artifacts/emulator/launch-$label.txt"
+              sleep 8
+              pid="$(adb shell pidof -s com.bulldogshot10.miora | tr -d '\r')"
+              if [ -z "$pid" ]; then
+                echo "::error::Miora process died after $label launch."
+                capture_state
+                return 1
+              fi
+              echo "Miora is alive after $label launch (pid $pid)."
+            }
+
+            launch_and_assert first
+            adb shell screencap -p /sdcard/miora-emulator.png
+            adb pull /sdcard/miora-emulator.png artifacts/emulator/first-launch.png
+
+            adb shell am force-stop com.bulldogshot10.miora
+            sleep 1
+            launch_and_assert second
+
+            capture_state
+            if grep -E 'FATAL EXCEPTION|Fatal signal [0-9]+|Process: com[.]bulldogshot10[.]miora' \
+              artifacts/emulator/logcat.txt; then
+              echo "::error::Android logcat contains a fatal app error."
+              exit 1
+            fi
+
+      - name: Upload emulator APK, screenshot, and runtime logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: miora-android-emulator-test
+          path: |
+            build/android-x86_64/**/*.apk
+            artifacts/emulator/**
+          if-no-files-found: warn
+          retention-days: 14
