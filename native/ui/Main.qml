@@ -28,17 +28,17 @@ ApplicationWindow {
     readonly property color surface: darkMode ? "#201B23" : "#FFFFFF"
     readonly property color surfaceSoft: darkMode ? "#2B242F" : "#F1E9ED"
     readonly property color ink: darkMode ? "#F4EEF2" : "#2B2229"
-    readonly property color muted: darkMode ? "#B8AAB6" : "#786D76"
-    readonly property color mutedSoft: darkMode ? "#897D89" : "#A69AA2"
+    readonly property color muted: darkMode ? "#B8AAB6" : "#71656E"
+    readonly property color mutedSoft: darkMode ? "#918592" : "#756A73"
     readonly property color rose: darkMode ? "#D58EAA" : "#A45D78"
     readonly property color roseDeep: darkMode ? "#F0B5CB" : "#82445E"
     readonly property color rosePale: darkMode ? "#3B2934" : "#F3E5EB"
     readonly property color plum: darkMode ? "#2A202B" : "#382A36"
     readonly property color plumSoft: darkMode ? "#392C3A" : "#4B3948"
-    readonly property color sage: darkMode ? "#A4CBAA" : "#55745F"
+    readonly property color sage: darkMode ? "#A4CBAA" : "#506D59"
     readonly property color sagePale: darkMode ? "#26372C" : "#E8F0E9"
     readonly property color line: darkMode ? "#3B323D" : "#E9DFE4"
-    readonly property color warning: darkMode ? "#E6A08F" : "#A85E4F"
+    readonly property color warning: darkMode ? "#E6A08F" : "#9D5548"
 
     property int currentTab: 0
     property string calendarMonth: miora.todayIsoDate().slice(0, 7)
@@ -364,7 +364,7 @@ ApplicationWindow {
                         }
                         Label {
                             text: miora.ready ? "ON DEVICE" : "OFFLINE"
-                            color: root.sage
+                            color: miora.ready ? root.sage : root.warning
                             font.pixelSize: 8
                             font.weight: Font.DemiBold
                             font.letterSpacing: 0.5
