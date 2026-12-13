@@ -37,8 +37,38 @@ launch_and_assert() {
 }
 
 launch_and_assert first
-timeout 30s adb shell screencap -p /sdcard/miora-emulator.png
-timeout 30s adb pull /sdcard/miora-emulator.png artifacts/emulator/first-launch.png
+
+capture_screenshot() {
+  local name="$1"
+  timeout 30s adb shell screencap -p "/sdcard/miora-$name.png"
+  timeout 30s adb pull "/sdcard/miora-$name.png" "artifacts/emulator/$name.png"
+}
+
+capture_screenshot first-launch
+
+# Exercise each top-level destination and keep a screenshot for visual review.
+device_size="$(timeout 15s adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -n 1)"
+screen_width="${device_size%x*}"
+screen_height="${device_size#*x}"
+nav_y="$((screen_height * 88 / 100))"
+
+for tab in 0 1 2 3; do
+  tap_x="$((screen_width * (tab * 2 + 1) / 8))"
+  timeout 15s adb shell input tap "$tap_x" "$nav_y"
+  sleep 2
+  pid="$(timeout 15s adb shell pidof -s com.bulldogshot10.miora | tr -d '\\r')"
+  if [ -z "$pid" ]; then
+    echo "::error::Miora process died after navigating to tab index $tab."
+    capture_state
+    exit 1
+  fi
+  capture_screenshot "tab-$tab"
+  echo "Miora tab $tab rendered (pid $pid)."
+done
+
+# Return to Home so the second launch test has a predictable foreground screen.
+timeout 15s adb shell input tap "$((screen_width / 8))" "$nav_y"
+sleep 1
 
 timeout 15s adb shell am force-stop com.bulldogshot10.miora
 sleep 1
