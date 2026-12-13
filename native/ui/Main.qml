@@ -15,29 +15,34 @@ ApplicationWindow {
     color: canvas
 
     font.family: "Roboto"
-    Material.theme: Material.Light
+    readonly property bool darkMode: miora.darkMode
+
+    Material.theme: root.darkMode ? Material.Dark : Material.Light
     Material.primary: plum
     Material.accent: rose
     Material.background: canvas
     Material.foreground: ink
 
-    readonly property color canvas: "#F7F3F0"
-    readonly property color surface: "#FFFFFF"
-    readonly property color surfaceSoft: "#F1E9ED"
-    readonly property color ink: "#2B2229"
-    readonly property color muted: "#786D76"
-    readonly property color mutedSoft: "#A69AA2"
-    readonly property color rose: "#A45D78"
-    readonly property color roseDeep: "#82445E"
-    readonly property color rosePale: "#F3E5EB"
-    readonly property color plum: "#382A36"
-    readonly property color plumSoft: "#4B3948"
-    readonly property color sage: "#55745F"
-    readonly property color sagePale: "#E8F0E9"
-    readonly property color line: "#E9DFE4"
-    readonly property color warning: "#A85E4F"
+    // Semantic palette: every screen reads from these tokens.
+    readonly property color canvas: darkMode ? "#141116" : "#F7F3F0"
+    readonly property color surface: darkMode ? "#201B23" : "#FFFFFF"
+    readonly property color surfaceSoft: darkMode ? "#2B242F" : "#F1E9ED"
+    readonly property color ink: darkMode ? "#F4EEF2" : "#2B2229"
+    readonly property color muted: darkMode ? "#B8AAB6" : "#786D76"
+    readonly property color mutedSoft: darkMode ? "#897D89" : "#A69AA2"
+    readonly property color rose: darkMode ? "#D58EAA" : "#A45D78"
+    readonly property color roseDeep: darkMode ? "#F0B5CB" : "#82445E"
+    readonly property color rosePale: darkMode ? "#3B2934" : "#F3E5EB"
+    readonly property color plum: darkMode ? "#2A202B" : "#382A36"
+    readonly property color plumSoft: darkMode ? "#392C3A" : "#4B3948"
+    readonly property color sage: darkMode ? "#A4CBAA" : "#55745F"
+    readonly property color sagePale: darkMode ? "#26372C" : "#E8F0E9"
+    readonly property color line: darkMode ? "#3B323D" : "#E9DFE4"
+    readonly property color warning: darkMode ? "#E6A08F" : "#A85E4F"
 
     property int currentTab: 0
+    property string calendarMonth: miora.todayIsoDate().slice(0, 7)
+    property string calendarSelectedDate: miora.todayIsoDate()
     property string periodStartDate: miora.todayIsoDate()
     property string periodEndDate: ""
     property string checkinDate: miora.todayIsoDate()
@@ -45,6 +50,76 @@ ApplicationWindow {
     property real energyScore: 3
     property int symptomSeverity: 2
     property var selectedSymptoms: []
+
+    function twoDigits(value) {
+        return value < 10 ? "0" + value : String(value)
+    }
+
+    function changeCalendarMonth(offset) {
+        const parts = root.calendarMonth.split("-")
+        const monthDate = new Date(Number(parts[0]), Number(parts[1]) - 1 + offset, 1)
+        root.calendarMonth = monthDate.getFullYear() + "-"
+            + twoDigits(monthDate.getMonth() + 1)
+    }
+
+    function calendarMonthTitle() {
+        const parts = root.calendarMonth.split("-")
+        return Qt.formatDate(
+            new Date(Number(parts[0]), Number(parts[1]) - 1, 1),
+            "MMMM yyyy")
+    }
+
+    function calendarDateLabel(isoDate) {
+        const parts = isoDate.split("-")
+        if (parts.length !== 3)
+            return isoDate
+        return Qt.formatDate(
+            new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])),
+            "dddd, d MMMM yyyy")
+    }
+
+    function calendarDays() {
+        const parts = root.calendarMonth.split("-")
+        const year = Number(parts[0])
+        const month = Number(parts[1])
+        const firstDay = new Date(year, month - 1, 1)
+        const mondayOffset = (firstDay.getDay() + 6) % 7
+        const periodStarts = miora.dashboard.periodStarts || []
+        const checkinDates = miora.dashboard.checkinDates || []
+        const today = miora.todayIsoDate()
+        const days = []
+
+        for (let slot = 0; slot < 42; ++slot) {
+            const date = new Date(year, month - 1, slot - mondayOffset + 1)
+            const isoDate = date.getFullYear() + "-"
+                + twoDigits(date.getMonth() + 1) + "-"
+                + twoDigits(date.getDate())
+            days.push({
+                isoDate: isoDate,
+                dayNumber: date.getDate(),
+                inMonth: date.getFullYear() === year && date.getMonth() === month - 1,
+                isToday: isoDate === today,
+                isSelected: isoDate === root.calendarSelectedDate,
+                isPeriodStart: periodStarts.indexOf(isoDate) >= 0,
+                hasCheckin: checkinDates.indexOf(isoDate) >= 0
+            })
+        }
+        return days
+    }
+
+    function selectedDateSummary() {
+        const events = []
+        if (root.selectedHasPeriodStart)
+            events.push("Period first day")
+        if (root.selectedHasCheckin)
+            events.push("Daily check-in")
+        return events.length ? events.join(" · ") : "No saved records for this day"
+    }
+
+    readonly property bool selectedHasPeriodStart:
+        (miora.dashboard.periodStarts || []).indexOf(calendarSelectedDate) >= 0
+    readonly property bool selectedHasCheckin:
+        (miora.dashboard.checkinDates || []).indexOf(calendarSelectedDate) >= 0
 
     function toggleSymptom(code, checked) {
         const next = selectedSymptoms.slice()
@@ -276,6 +351,16 @@ ApplicationWindow {
                         }
                     }
                 }
+
+                ToolButton {
+                    Layout.preferredWidth: 40
+                    Layout.preferredHeight: 40
+                    text: root.darkMode ? "☀" : "☾"
+                    font.pixelSize: 19
+                    onClicked: miora.darkMode = !miora.darkMode
+                    Accessible.name: root.darkMode
+                        ? "Switch to light theme" : "Switch to dark theme"
+                }
             }
         }
 
@@ -312,7 +397,7 @@ ApplicationWindow {
                         Layout.leftMargin: 16
                         Layout.rightMargin: 16
                         implicitHeight: phaseContent.implicitHeight + 40
-                        radius: 22
+                        radius: 18
                         color: root.plum
 
                         ColumnLayout {
@@ -364,7 +449,7 @@ ApplicationWindow {
                         Layout.leftMargin: 16
                         Layout.rightMargin: 16
                         implicitHeight: forecastContent.implicitHeight + 34
-                        radius: 19
+                        radius: 17
                         color: root.surface
                         border.color: root.line
                         border.width: 1
@@ -444,7 +529,7 @@ ApplicationWindow {
                         Layout.leftMargin: 16
                         Layout.rightMargin: 16
                         implicitHeight: periodForm.implicitHeight + 36
-                        radius: 20
+                        radius: 17
                         color: root.surface
                         border.color: root.line
                         border.width: 1
@@ -539,87 +624,189 @@ ApplicationWindow {
 
                 ColumnLayout {
                     width: calendarPage.availableWidth
-                    spacing: 18
+                    spacing: 16
 
                     Item { Layout.preferredHeight: 2 }
 
                     PageHeading {
-                        eyebrow: "CALENDAR"
-                        titleText: "Your recorded dates"
-                        supportingText: "A clear history makes your personal estimates more useful."
+                        eyebrow: "CYCLE CALENDAR"
+                        titleText: "Your cycle, in context"
+                        supportingText: "See period starts and daily check-ins together. Tap a date to view its records."
                     }
 
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.leftMargin: 16
                         Layout.rightMargin: 16
-                        implicitHeight: periodsColumn.implicitHeight + 34
-                        radius: 20
+                        implicitHeight: monthContent.implicitHeight + 32
+                        radius: 18
                         color: root.surface
                         border.color: root.line
                         border.width: 1
 
                         ColumnLayout {
-                            id: periodsColumn
+                            id: monthContent
                             anchors.fill: parent
-                            anchors.margins: 18
-                            spacing: 11
+                            anchors.margins: 16
+                            spacing: 12
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                SectionLabel { text: "PERIOD STARTS" }
-                                Item { Layout.fillWidth: true }
+                                spacing: 8
+
+                                ToolButton {
+                                    Layout.preferredWidth: 40
+                                    Layout.preferredHeight: 40
+                                    text: "‹"
+                                    font.pixelSize: 25
+                                    onClicked: root.changeCalendarMonth(-1)
+                                    Accessible.name: "Previous month"
+                                }
+
                                 Label {
-                                    text: String((miora.dashboard.periodStarts || []).length)
-                                    color: root.muted
-                                    font.pixelSize: 11
+                                    Layout.fillWidth: true
+                                    text: root.calendarMonthTitle()
+                                    color: root.ink
+                                    font.pixelSize: 18
+                                    font.weight: Font.DemiBold
+                                    horizontalAlignment: Text.AlignHCenter
+                                }
+
+                                ToolButton {
+                                    Layout.preferredWidth: 40
+                                    Layout.preferredHeight: 40
+                                    text: "›"
+                                    font.pixelSize: 25
+                                    onClicked: root.changeCalendarMonth(1)
+                                    Accessible.name: "Next month"
                                 }
                             }
 
-                            Label {
+                            GridLayout {
                                 Layout.fillWidth: true
-                                visible: !miora.dashboard.periodStarts
-                                    || miora.dashboard.periodStarts.length === 0
-                                text: "No period dates saved yet. Your history will appear here."
-                                color: root.muted
-                                font.pixelSize: 13
-                                wrapMode: Text.WordWrap
+                                columns: 7
+                                columnSpacing: 2
+
+                                Repeater {
+                                    model: ["M", "T", "W", "T", "F", "S", "S"]
+                                    delegate: Label {
+                                        required property string modelData
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 24
+                                        text: modelData
+                                        color: root.muted
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                }
                             }
 
-                            Repeater {
-                                model: miora.dashboard.periodStarts || []
-                                delegate: Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: 48
-                                    radius: 12
-                                    color: root.canvas
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: 7
+                                columnSpacing: 2
+                                rowSpacing: 3
 
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 13
-                                        anchors.rightMargin: 13
-                                        spacing: 11
+                                Repeater {
+                                    model: root.calendarDays()
 
-                                        Rectangle {
-                                            width: 7
-                                            height: 7
-                                            radius: 4
-                                            color: root.rose
+                                    delegate: Button {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 46
+                                        padding: 1
+                                        flat: true
+                                        onClicked: root.calendarSelectedDate = modelData.isoDate
+
+                                        background: Rectangle {
+                                            radius: 11
+                                            color: modelData.isPeriodStart
+                                                ? root.rose
+                                                : (modelData.isSelected
+                                                    ? root.rosePale : "transparent")
+                                            border.color: modelData.isToday
+                                                ? root.roseDeep : "transparent"
+                                            border.width: modelData.isToday ? 1.5 : 0
+                                            opacity: modelData.inMonth ? 1.0 : 0.32
                                         }
-                                        Label {
-                                            Layout.fillWidth: true
-                                            text: modelData
-                                            color: root.ink
-                                            font.pixelSize: 14
-                                            font.weight: Font.Medium
+
+                                        contentItem: Column {
+                                            spacing: 2
+
+                                            Label {
+                                                width: parent.width
+                                                text: modelData.dayNumber
+                                                color: modelData.isPeriodStart
+                                                    ? "#FFFFFF" : root.ink
+                                                font.pixelSize: 13
+                                                font.weight: modelData.isToday
+                                                    || modelData.isPeriodStart
+                                                    ? Font.DemiBold : Font.Medium
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
+
+                                            Row {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                spacing: 3
+
+                                                Rectangle {
+                                                    width: 5
+                                                    height: 5
+                                                    radius: 3
+                                                    visible: modelData.isPeriodStart
+                                                    color: modelData.isPeriodStart
+                                                        ? "#FFFFFF" : "transparent"
+                                                }
+
+                                                Rectangle {
+                                                    width: 5
+                                                    height: 5
+                                                    radius: 3
+                                                    visible: modelData.hasCheckin
+                                                    color: root.sage
+                                                }
+                                            }
                                         }
-                                        Label {
-                                            text: "PERIOD"
-                                            color: root.roseDeep
-                                            font.pixelSize: 8
-                                            font.weight: Font.DemiBold
-                                            font.letterSpacing: 0.7
-                                        }
+                                    }
+                                }
+                            }
+
+                            Hairline {}
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 16
+
+                                RowLayout {
+                                    spacing: 6
+                                    Rectangle {
+                                        width: 9
+                                        height: 9
+                                        radius: 5
+                                        color: root.rose
+                                    }
+                                    Label {
+                                        text: "Period first day"
+                                        color: root.muted
+                                        font.pixelSize: 11
+                                    }
+                                }
+
+                                RowLayout {
+                                    spacing: 6
+                                    Rectangle {
+                                        width: 9
+                                        height: 9
+                                        radius: 5
+                                        color: root.sage
+                                    }
+                                    Label {
+                                        text: "Check-in"
+                                        color: root.muted
+                                        font.pixelSize: 11
                                     }
                                 }
                             }
@@ -630,24 +817,116 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.leftMargin: 16
                         Layout.rightMargin: 16
-                        implicitHeight: checkinsColumn.implicitHeight + 34
-                        radius: 20
+                        implicitHeight: selectedDateContent.implicitHeight + 32
+                        radius: 18
                         color: root.surface
                         border.color: root.line
                         border.width: 1
 
                         ColumnLayout {
-                            id: checkinsColumn
+                            id: selectedDateContent
                             anchors.fill: parent
-                            anchors.margins: 18
-                            spacing: 11
+                            anchors.margins: 16
+                            spacing: 9
+
+                            SectionLabel { text: "SELECTED DAY" }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.calendarDateLabel(root.calendarSelectedDate)
+                                color: root.ink
+                                font.pixelSize: 17
+                                font.weight: Font.DemiBold
+                                wrapMode: Text.WordWrap
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.selectedDateSummary()
+                                color: root.muted
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                            }
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                SectionLabel { text: "DAILY CHECK-INS" }
+                                spacing: 8
+
+                                Button {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 44
+                                    visible: root.calendarSelectedDate <= miora.todayIsoDate()
+                                    text: "Open check-in"
+                                    onClicked: {
+                                        root.checkinDate = root.calendarSelectedDate
+                                        root.loadCheckin()
+                                        root.currentTab = 2
+                                    }
+                                    contentItem: Label {
+                                        text: parent.parent.text
+                                        color: "#FFFFFF"
+                                        font.pixelSize: 12
+                                        font.weight: Font.DemiBold
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        radius: 12
+                                        color: root.rose
+                                    }
+                                }
+
+                                Button {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 44
+                                    visible: root.calendarSelectedDate <= miora.todayIsoDate()
+                                    text: "Use as first day"
+                                    onClicked: {
+                                        root.periodStartDate = root.calendarSelectedDate
+                                        root.periodEndDate = ""
+                                        root.currentTab = 0
+                                    }
+                                    contentItem: Label {
+                                        text: parent.parent.text
+                                        color: root.roseDeep
+                                        font.pixelSize: 12
+                                        font.weight: Font.DemiBold
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        radius: 12
+                                        color: root.rosePale
+                                        border.color: root.line
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 16
+                        Layout.rightMargin: 16
+                        implicitHeight: historyContent.implicitHeight + 32
+                        radius: 18
+                        color: root.surface
+                        border.color: root.line
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: historyContent
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 10
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                SectionLabel { text: "RECENT ACTIVITY" }
                                 Item { Layout.fillWidth: true }
                                 Label {
-                                    text: String((miora.dashboard.checkinDates || []).length)
+                                    text: String((miora.dashboard.periodStarts || []).length
+                                        + (miora.dashboard.checkinDates || []).length)
                                     color: root.muted
                                     font.pixelSize: 11
                                 }
@@ -655,73 +934,67 @@ ApplicationWindow {
 
                             Label {
                                 Layout.fillWidth: true
-                                visible: !miora.dashboard.checkinDates
-                                    || miora.dashboard.checkinDates.length === 0
-                                text: "No daily check-ins saved yet."
+                                visible: (miora.dashboard.periodStarts || []).length === 0
+                                    && (miora.dashboard.checkinDates || []).length === 0
+                                text: "Your first period start and check-ins will appear here."
                                 color: root.muted
                                 font.pixelSize: 13
                                 wrapMode: Text.WordWrap
                             }
 
                             Repeater {
-                                model: miora.dashboard.checkinDates || []
-                                delegate: Rectangle {
+                                model: (miora.dashboard.periodStarts || []).slice(-3).reverse()
+                                delegate: RowLayout {
+                                    required property string modelData
                                     Layout.fillWidth: true
-                                    implicitHeight: 48
-                                    radius: 12
-                                    color: root.canvas
-
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 13
-                                        anchors.rightMargin: 13
-                                        spacing: 11
-
-                                        Rectangle {
-                                            width: 7
-                                            height: 7
-                                            radius: 4
-                                            color: root.sage
-                                        }
-                                        Label {
-                                            Layout.fillWidth: true
-                                            text: modelData
-                                            color: root.ink
-                                            font.pixelSize: 14
-                                            font.weight: Font.Medium
-                                        }
-                                        Label {
-                                            text: "CHECK-IN"
-                                            color: root.sage
-                                            font.pixelSize: 8
-                                            font.weight: Font.DemiBold
-                                            font.letterSpacing: 0.7
-                                        }
+                                    spacing: 10
+                                    Rectangle {
+                                        width: 8
+                                        height: 8
+                                        radius: 4
+                                        color: root.rose
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: modelData
+                                        color: root.ink
+                                        font.pixelSize: 13
+                                    }
+                                    Label {
+                                        text: "FIRST DAY"
+                                        color: root.roseDeep
+                                        font.pixelSize: 9
+                                        font.weight: Font.DemiBold
                                     }
                                 }
                             }
-                        }
-                    }
 
-                    Button {
-                        id: refreshHistoryButton
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 16
-                        Layout.rightMargin: 16
-                        implicitHeight: 48
-                        text: "Refresh history"
-                        onClicked: miora.refresh()
-                        contentItem: Label {
-                            text: refreshHistoryButton.text
-                            color: root.roseDeep
-                            font.pixelSize: 13
-                            font.weight: Font.DemiBold
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                        background: Rectangle {
-                            radius: 14
-                            color: root.rosePale
+                            Repeater {
+                                model: (miora.dashboard.checkinDates || []).slice(-3).reverse()
+                                delegate: RowLayout {
+                                    required property string modelData
+                                    Layout.fillWidth: true
+                                    spacing: 10
+                                    Rectangle {
+                                        width: 8
+                                        height: 8
+                                        radius: 4
+                                        color: root.sage
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: modelData
+                                        color: root.ink
+                                        font.pixelSize: 13
+                                    }
+                                    Label {
+                                        text: "CHECK-IN"
+                                        color: root.sage
+                                        font.pixelSize: 9
+                                        font.weight: Font.DemiBold
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -756,7 +1029,7 @@ ApplicationWindow {
                         Layout.leftMargin: 16
                         Layout.rightMargin: 16
                         implicitHeight: checkinForm.implicitHeight + 36
-                        radius: 20
+                        radius: 17
                         color: root.surface
                         border.color: root.line
                         border.width: 1
@@ -1222,7 +1495,7 @@ ApplicationWindow {
                         Layout.leftMargin: 16
                         Layout.rightMargin: 16
                         implicitHeight: insightCards.implicitHeight + 36
-                        radius: 20
+                        radius: 17
                         color: root.surface
                         border.color: root.line
                         border.width: 1
@@ -1267,7 +1540,7 @@ ApplicationWindow {
                         Layout.leftMargin: 16
                         Layout.rightMargin: 16
                         implicitHeight: privacyContent.implicitHeight + 36
-                        radius: 20
+                        radius: 17
                         color: root.sagePale
 
                         ColumnLayout {

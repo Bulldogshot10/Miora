@@ -3,6 +3,7 @@
 #include <QDate>
 #include <QDir>
 #include <QStandardPaths>
+#include <QSettings>
 #include <QStringList>
 #include <QVariant>
 
@@ -127,7 +128,8 @@ QString to_qstring(const std::string& value) {
 } // namespace
 
 AppController::AppController(QObject* parent)
-    : QObject(parent) {
+    : QObject(parent),
+      dark_mode_(QSettings().value(QStringLiteral("appearance/darkMode"), false).toBool()) {
     try {
 #if defined(Q_OS_ANDROID)
         auto credentials = load_android_credentials();
@@ -160,6 +162,15 @@ miora::Date AppController::todayDate() const {
     const QDate date = QDate::currentDate();
     return miora::Date(date.year(), static_cast<unsigned>(date.month()),
                        static_cast<unsigned>(date.day()));
+}
+
+void AppController::setDarkMode(bool enabled) {
+    if (dark_mode_ == enabled) return;
+    dark_mode_ = enabled;
+    QSettings settings;
+    settings.setValue(QStringLiteral("appearance/darkMode"), enabled);
+    settings.sync();
+    emit darkModeChanged();
 }
 
 void AppController::setStatusMessage(const QString& message) {
