@@ -1352,7 +1352,7 @@ ApplicationWindow {
                         { label: "Home", icon: "⌂" },
                         { label: "Calendar", icon: "▦" },
                         { label: "Check-in", icon: "＋" },
-                        { label: "Insights", icon: "◷" }
+                        { label: "Insights", icon: "" }
                     ]
 
                     delegate: Item {
@@ -1373,8 +1373,32 @@ ApplicationWindow {
                             anchors.centerIn: parent
                             spacing: 1
 
+                            Item {
+                                Layout.alignment: Qt.AlignHCenter
+                                visible: index === 3
+                                width: 20
+                                height: 20
+
+                                Row {
+                                    anchors.bottom: parent.bottom
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    spacing: 2
+                                    Repeater {
+                                        model: [8, 14, 11]
+                                        delegate: Rectangle {
+                                            required property int modelData
+                                            width: 4
+                                            height: modelData
+                                            radius: 1
+                                            color: root.currentTab === 3
+                                                ? root.roseDeep : root.muted
+                                        }
+                                    }
+                                }
+                            }
                             Label {
                                 Layout.alignment: Qt.AlignHCenter
+                                visible: index !== 3
                                 text: modelData.icon
                                 color: root.currentTab === index
                                     ? root.roseDeep : root.muted
