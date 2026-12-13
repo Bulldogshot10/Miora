@@ -903,7 +903,7 @@ ApplicationWindow {
 
                                 Button {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 44
+                                    Layout.preferredHeight: 48
                                     visible: root.calendarSelectedDate <= miora.todayIsoDate()
                                     text: "Use as first day"
                                     onClicked: {
