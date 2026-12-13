@@ -1555,7 +1555,7 @@ ApplicationWindow {
                                 leftPadding: 14
                                 rightPadding: 14
                                 onTextChanged: root.checkinDate = text
-                                onAccepted: root.loadCheckin()
+                                onEditingFinished: root.loadCheckin()
                                 background: Rectangle {
                                     radius: 12
                                     color: root.canvas
@@ -1602,7 +1602,7 @@ ApplicationWindow {
                                         required property var modelData
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: 48
-                                        checkable: true
+                                        checkable: false
                                         checked: Math.round(root.moodScore) === modelData.score
                                         text: modelData.label
                                         onClicked: {
@@ -1730,167 +1730,63 @@ ApplicationWindow {
                             GridLayout {
                                 Layout.fillWidth: true
                                 columns: width < 360 ? 1 : 2
-                                rowSpacing: 2
+                                rowSpacing: 3
                                 columnSpacing: 8
 
-                                CheckBox {
-                                    id: crampsBox
-                                    text: "Cramps"
-                                    checked: root.selectedSymptoms.indexOf("cramps") >= 0
-                                    onToggled: root.toggleSymptom("cramps", checked)
-                                    implicitHeight: 48
-                                    indicator: Rectangle {
-                                        implicitWidth: 21
-                                        implicitHeight: 21
-                                        x: crampsBox.leftPadding
-                                        y: crampsBox.height / 2 - height / 2
-                                        radius: 6
-                                        color: crampsBox.checked ? root.rose : root.surface
-                                        border.color: crampsBox.checked ? root.rose : root.mutedSoft
-                                        border.width: 1
-                                        Label {
-                                            anchors.centerIn: parent
-                                            visible: crampsBox.checked
-                                            text: "✓"
-                                            color: "#FFFFFF"
-                                            font.pixelSize: 13
-                                            font.weight: Font.DemiBold
+                                Repeater {
+                                    model: [
+                                        { code: "cramps", label: "Cramps" },
+                                        { code: "bloating", label: "Bloating" },
+                                        { code: "headache", label: "Headache" },
+                                        { code: "fatigue", label: "Fatigue" },
+                                        { code: "mood_changes", label: "Mood changes" }
+                                    ]
+                                    delegate: Button {
+                                        required property var modelData
+                                        property bool selected:
+                                            root.selectedSymptoms.indexOf(modelData.code) >= 0
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 48
+                                        checkable: false
+                                        onClicked: root.toggleSymptom(modelData.code, !selected)
+
+                                        contentItem: RowLayout {
+                                            spacing: 9
+                                            Rectangle {
+                                                Layout.preferredWidth: 21
+                                                Layout.preferredHeight: 21
+                                                radius: 6
+                                                color: parent.parent.selected ? root.rose : root.surface
+                                                border.color: parent.parent.selected ? root.rose : root.mutedSoft
+                                                border.width: 1
+                                                Label {
+                                                    anchors.centerIn: parent
+                                                    visible: parent.parent.parent.parent.selected
+                                                    text: "✓"
+                                                    color: "#FFFFFF"
+                                                    font.pixelSize: 13
+                                                    font.weight: Font.DemiBold
+                                                }
+                                            }
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: modelData.label
+                                                color: root.ink
+                                                font.pixelSize: 13
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
+                                            Label {
+                                                text: parent.parent.selected ? "Selected" : "Add"
+                                                color: parent.parent.selected ? root.roseDeep : root.muted
+                                                font.pixelSize: 10
+                                            }
                                         }
-                                    }
-                                    contentItem: Label {
-                                        text: crampsBox.text
-                                        color: root.ink
-                                        font.pixelSize: 13
-                                        verticalAlignment: Text.AlignVCenter
-                                        leftPadding: crampsBox.indicator.width + crampsBox.spacing
-                                    }
-                                }
-                                CheckBox {
-                                    id: bloatingBox
-                                    text: "Bloating"
-                                    checked: root.selectedSymptoms.indexOf("bloating") >= 0
-                                    onToggled: root.toggleSymptom("bloating", checked)
-                                    implicitHeight: 48
-                                    indicator: Rectangle {
-                                        implicitWidth: 21
-                                        implicitHeight: 21
-                                        x: bloatingBox.leftPadding
-                                        y: bloatingBox.height / 2 - height / 2
-                                        radius: 6
-                                        color: bloatingBox.checked ? root.rose : root.surface
-                                        border.color: bloatingBox.checked ? root.rose : root.mutedSoft
-                                        border.width: 1
-                                        Label {
-                                            anchors.centerIn: parent
-                                            visible: bloatingBox.checked
-                                            text: "✓"
-                                            color: "#FFFFFF"
-                                            font.pixelSize: 13
-                                            font.weight: Font.DemiBold
+                                        background: Rectangle {
+                                            radius: 11
+                                            color: parent.selected ? root.rosePale : "transparent"
+                                            border.color: parent.selected ? root.rose : root.line
+                                            border.width: 1
                                         }
-                                    }
-                                    contentItem: Label {
-                                        text: bloatingBox.text
-                                        color: root.ink
-                                        font.pixelSize: 13
-                                        verticalAlignment: Text.AlignVCenter
-                                        leftPadding: bloatingBox.indicator.width + bloatingBox.spacing
-                                    }
-                                }
-                                CheckBox {
-                                    id: headacheBox
-                                    text: "Headache"
-                                    checked: root.selectedSymptoms.indexOf("headache") >= 0
-                                    onToggled: root.toggleSymptom("headache", checked)
-                                    implicitHeight: 48
-                                    indicator: Rectangle {
-                                        implicitWidth: 21
-                                        implicitHeight: 21
-                                        x: headacheBox.leftPadding
-                                        y: headacheBox.height / 2 - height / 2
-                                        radius: 6
-                                        color: headacheBox.checked ? root.rose : root.surface
-                                        border.color: headacheBox.checked ? root.rose : root.mutedSoft
-                                        border.width: 1
-                                        Label {
-                                            anchors.centerIn: parent
-                                            visible: headacheBox.checked
-                                            text: "✓"
-                                            color: "#FFFFFF"
-                                            font.pixelSize: 13
-                                            font.weight: Font.DemiBold
-                                        }
-                                    }
-                                    contentItem: Label {
-                                        text: headacheBox.text
-                                        color: root.ink
-                                        font.pixelSize: 13
-                                        verticalAlignment: Text.AlignVCenter
-                                        leftPadding: headacheBox.indicator.width + headacheBox.spacing
-                                    }
-                                }
-                                CheckBox {
-                                    id: fatigueBox
-                                    text: "Fatigue"
-                                    checked: root.selectedSymptoms.indexOf("fatigue") >= 0
-                                    onToggled: root.toggleSymptom("fatigue", checked)
-                                    implicitHeight: 48
-                                    indicator: Rectangle {
-                                        implicitWidth: 21
-                                        implicitHeight: 21
-                                        x: fatigueBox.leftPadding
-                                        y: fatigueBox.height / 2 - height / 2
-                                        radius: 6
-                                        color: fatigueBox.checked ? root.rose : root.surface
-                                        border.color: fatigueBox.checked ? root.rose : root.mutedSoft
-                                        border.width: 1
-                                        Label {
-                                            anchors.centerIn: parent
-                                            visible: fatigueBox.checked
-                                            text: "✓"
-                                            color: "#FFFFFF"
-                                            font.pixelSize: 13
-                                            font.weight: Font.DemiBold
-                                        }
-                                    }
-                                    contentItem: Label {
-                                        text: fatigueBox.text
-                                        color: root.ink
-                                        font.pixelSize: 13
-                                        verticalAlignment: Text.AlignVCenter
-                                        leftPadding: fatigueBox.indicator.width + fatigueBox.spacing
-                                    }
-                                }
-                                CheckBox {
-                                    id: moodChangesBox
-                                    text: "Mood changes"
-                                    checked: root.selectedSymptoms.indexOf("mood_changes") >= 0
-                                    onToggled: root.toggleSymptom("mood_changes", checked)
-                                    implicitHeight: 48
-                                    indicator: Rectangle {
-                                        implicitWidth: 21
-                                        implicitHeight: 21
-                                        x: moodChangesBox.leftPadding
-                                        y: moodChangesBox.height / 2 - height / 2
-                                        radius: 6
-                                        color: moodChangesBox.checked ? root.rose : root.surface
-                                        border.color: moodChangesBox.checked ? root.rose : root.mutedSoft
-                                        border.width: 1
-                                        Label {
-                                            anchors.centerIn: parent
-                                            visible: moodChangesBox.checked
-                                            text: "✓"
-                                            color: "#FFFFFF"
-                                            font.pixelSize: 13
-                                            font.weight: Font.DemiBold
-                                        }
-                                    }
-                                    contentItem: Label {
-                                        text: moodChangesBox.text
-                                        color: root.ink
-                                        font.pixelSize: 13
-                                        verticalAlignment: Text.AlignVCenter
-                                        leftPadding: moodChangesBox.indicator.width + moodChangesBox.spacing
                                     }
                                 }
                             }
@@ -1944,7 +1840,9 @@ ApplicationWindow {
                                 id: saveCheckinButton
                                 Layout.fillWidth: true
                                 implicitHeight: 50
-                                enabled: !root.checkinLoadError && root.checkinDate.length === 10
+                                enabled: !root.checkinLoadError
+                                    && root.checkinDate.length === 10
+                                    && root.checkinDate === root.committedCheckinDate
                                 text: root.checkinHasExisting ? "Update check-in" : "Save check-in"
                                 onClicked: root.saveCheckin()
                                 contentItem: Label {
@@ -2590,6 +2488,14 @@ ApplicationWindow {
                     }
                 }
             }
+        }
+    }
+
+    Connections {
+        target: miora
+        function onDashboardChanged() {
+            if (root.currentTab === 2 && !root.checkinDirty)
+                root.loadCheckin(true)
         }
     }
 
