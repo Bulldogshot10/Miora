@@ -166,10 +166,16 @@ miora::Date AppController::todayDate() const {
 
 void AppController::setDarkMode(bool enabled) {
     if (dark_mode_ == enabled) return;
-    dark_mode_ = enabled;
+
     QSettings settings;
     settings.setValue(QStringLiteral("appearance/darkMode"), enabled);
     settings.sync();
+    if (settings.status() != QSettings::NoError) {
+        setStatusMessage(QStringLiteral("Could not save the appearance preference."));
+        return;
+    }
+
+    dark_mode_ = enabled;
     emit darkModeChanged();
 }
 
