@@ -259,6 +259,16 @@ ApplicationWindow {
         }
     }
 
+    function savePeriod() {
+        if (!root.periodStartDate || root.periodStartDate.length !== 10)
+            return
+        if (root.periodEndDate
+            && (root.periodEndDate < root.periodStartDate
+                || root.periodEndDate > miora.todayIsoDate()))
+            return
+        miora.logPeriodStart(root.periodStartDate, root.periodEndDate)
+    }
+
     function submitBleedingStatus(stillBleeding, endDate) {
         if (!miora.dashboard.hasBleedingPrompt)
             return
@@ -975,6 +985,93 @@ ApplicationWindow {
                         }
                     }
 
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 16
+                        Layout.rightMargin: 16
+                        spacing: 8
+
+                        Button {
+                            id: homeCheckinAction
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 104
+                            onClicked: root.navigateTo(2)
+                            contentItem: ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 12
+                                spacing: 4
+                                Label {
+                                    text: "DAILY CHECK-IN"
+                                    color: root.roseDeep
+                                    font.pixelSize: 9
+                                    font.weight: Font.DemiBold
+                                    font.letterSpacing: 0.7
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: "How are you feeling today?"
+                                    color: root.ink
+                                    font.pixelSize: 14
+                                    font.weight: Font.DemiBold
+                                    wrapMode: Text.WordWrap
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: "Mood, energy and symptoms"
+                                    color: root.muted
+                                    font.pixelSize: 10
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                            background: Rectangle {
+                                radius: 15
+                                color: root.surface
+                                border.color: root.line
+                            }
+                        }
+
+                        Button {
+                            id: homeCalendarAction
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 104
+                            onClicked: root.navigateTo(1)
+                            contentItem: ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 12
+                                spacing: 4
+                                Label {
+                                    text: "PERIOD HISTORY"
+                                    color: root.roseDeep
+                                    font.pixelSize: 9
+                                    font.weight: Font.DemiBold
+                                    font.letterSpacing: 0.7
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: (miora.dashboard.periodStarts || []).length
+                                        + ((miora.dashboard.periodStarts || []).length === 1
+                                            ? " start logged" : " starts logged")
+                                    color: root.ink
+                                    font.pixelSize: 14
+                                    font.weight: Font.DemiBold
+                                    wrapMode: Text.WordWrap
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: "View dates and cycle history"
+                                    color: root.muted
+                                    font.pixelSize: 10
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                            background: Rectangle {
+                                radius: 15
+                                color: root.surface
+                                border.color: root.line
+                            }
+                        }
+                    }
+
                     ColumnLayout {
                         Layout.fillWidth: true
                         Layout.leftMargin: 16
@@ -1077,8 +1174,12 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 implicitHeight: 50
                                 text: "Save period"
-                                onClicked: miora.logPeriodStart(
-                                    root.periodStartDate, root.periodEndDate)
+                                enabled: root.periodStartDate.length === 10
+                                    && root.periodStartDate <= miora.todayIsoDate()
+                                    && (!root.periodEndDate
+                                        || (root.periodEndDate >= root.periodStartDate
+                                            && root.periodEndDate <= miora.todayIsoDate()))
+                                onClicked: root.savePeriod()
                                 contentItem: Label {
                                     text: savePeriodButton.text
                                     color: "#FFFFFF"
@@ -1394,6 +1495,123 @@ ApplicationWindow {
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 16
+                        Layout.rightMargin: 16
+                        implicitHeight: calendarPeriodContent.implicitHeight + 32
+                        radius: 17
+                        color: root.surface
+                        border.color: root.line
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: calendarPeriodContent
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 10
+
+                            SectionLabel { text: "ADD TO YOUR HISTORY" }
+                            Label {
+                                text: "Log a period"
+                                color: root.ink
+                                font.pixelSize: 18
+                                font.weight: Font.DemiBold
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: "Add the first day and, when it has finished, the last day of bleeding. This helps Miora estimate the menstrual phase more accurately."
+                                color: root.muted
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                            }
+
+                            Label {
+                                text: "First day of bleeding"
+                                color: root.muted
+                                font.pixelSize: 11
+                            }
+                            TextField {
+                                id: calendarPeriodStartField
+                                Layout.fillWidth: true
+                                implicitHeight: 48
+                                text: root.periodStartDate
+                                placeholderText: "YYYY-MM-DD"
+                                color: root.ink
+                                onTextChanged: root.periodStartDate = text
+                                background: Rectangle {
+                                    radius: 12
+                                    color: root.canvas
+                                    border.color: calendarPeriodStartField.activeFocus
+                                        ? root.rose : root.line
+                                }
+                            }
+
+                            Label {
+                                text: "Last day of bleeding · Optional"
+                                color: root.muted
+                                font.pixelSize: 11
+                            }
+                            TextField {
+                                id: calendarPeriodEndField
+                                Layout.fillWidth: true
+                                implicitHeight: 48
+                                text: root.periodEndDate
+                                placeholderText: "YYYY-MM-DD"
+                                color: root.ink
+                                onTextChanged: root.periodEndDate = text
+                                background: Rectangle {
+                                    radius: 12
+                                    color: root.canvas
+                                    border.color: calendarPeriodEndField.activeFocus
+                                        ? root.rose : root.line
+                                }
+                            }
+
+                            Button {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 48
+                                enabled: root.periodStartDate.length === 10
+                                    && root.periodStartDate <= miora.todayIsoDate()
+                                    && (!root.periodEndDate
+                                        || (root.periodEndDate >= root.periodStartDate
+                                            && root.periodEndDate <= miora.todayIsoDate()))
+                                text: "Save period dates"
+                                onClicked: root.savePeriod()
+                                contentItem: Label {
+                                    text: parent.parent.text
+                                    color: "#FFFFFF"
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                background: Rectangle {
+                                    radius: 12
+                                    color: root.rose
+                                }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 16
+                        Layout.rightMargin: 16
+                        spacing: 8
+
+                        StatTile {
+                            value: (miora.dashboard.periodStarts || []).length
+                            label: (miora.dashboard.periodStarts || []).length === 1
+                                ? "period start" : "period starts"
+                        }
+                        StatTile {
+                            value: (miora.dashboard.checkinDates || []).length
+                            label: (miora.dashboard.checkinDates || []).length === 1
+                                ? "daily check-in" : "daily check-ins"
                         }
                     }
 
