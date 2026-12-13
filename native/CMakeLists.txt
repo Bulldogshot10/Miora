@@ -4,6 +4,7 @@ project(MioraNative VERSION 0.4.0 LANGUAGES CXX)
 option(MIORA_BUILD_TESTS "Build Miora native core tests" ON)
 option(MIORA_BUILD_STORAGE "Build the SQLCipher-backed repository" OFF)
 option(MIORA_BUILD_BACKUP "Build the Qt/OpenSSL encrypted backup service" OFF)
+option(MIORA_BUILD_APP "Build the Qt Quick Miora application" OFF)
 
 add_library(miora_core STATIC
     src/date.cpp
@@ -31,16 +32,20 @@ else()
 endif()
 
 if(MIORA_BUILD_STORAGE)
-    find_path(SQLCIPHER_INCLUDE_DIR sqlite3.h
-        HINTS ENV SQLCIPHER_ROOT
-        PATH_SUFFIXES include include/sqlcipher sqlcipher
-        REQUIRED
-    )
-    find_library(SQLCIPHER_LIBRARY NAMES sqlcipher
-        HINTS ENV SQLCIPHER_ROOT
-        PATH_SUFFIXES lib lib64
-        REQUIRED
-    )
+    if(NOT SQLCIPHER_INCLUDE_DIR)
+        find_path(SQLCIPHER_INCLUDE_DIR sqlite3.h
+            HINTS ENV SQLCIPHER_ROOT
+            PATH_SUFFIXES include include/sqlcipher sqlcipher
+            REQUIRED
+        )
+    endif()
+    if(NOT SQLCIPHER_LIBRARY)
+        find_library(SQLCIPHER_LIBRARY NAMES sqlcipher
+            HINTS ENV SQLCIPHER_ROOT
+            PATH_SUFFIXES lib lib64
+            REQUIRED
+        )
+    endif()
     target_sources(miora_core PRIVATE src/storage.cpp)
     target_include_directories(miora_core PRIVATE ${SQLCIPHER_INCLUDE_DIR})
     target_link_libraries(miora_core PUBLIC ${SQLCIPHER_LIBRARY})
@@ -66,6 +71,47 @@ if(MIORA_BUILD_BACKUP)
         CXX_EXTENSIONS OFF
         POSITION_INDEPENDENT_CODE ON
     )
+endif()
+
+if(MIORA_BUILD_APP)
+    if(NOT MIORA_BUILD_STORAGE)
+        message(FATAL_ERROR "MIORA_BUILD_APP requires MIORA_BUILD_STORAGE.")
+    endif()
+    find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2)
+    qt_standard_project_setup(REQUIRES 6.6)
+
+    qt_add_executable(miora_app
+        app/main.cpp
+        app/AppController.cpp
+        app/AppController.hpp
+    )
+    qt_add_qml_module(miora_app
+        URI Miora
+        VERSION 1.0
+        QML_FILES
+            ui/Main.qml
+    )
+    target_compile_features(miora_app PRIVATE cxx_std_20)
+    target_include_directories(miora_app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_libraries(miora_app PRIVATE
+        Miora::Core
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+    )
+
+    if(ANDROID)
+        set_target_properties(miora_app PROPERTIES
+            QT_ANDROID_PACKAGE_NAME "com.bulldogshot10.miora"
+            QT_ANDROID_MIN_SDK_VERSION 28
+            QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+            QT_ANDROID_EXTRA_LIBS "${SQLCIPHER_LIBRARY}"
+        )
+    endif()
+
+    qt_finalize_executable(miora_app)
 endif()
 
 if(MIORA_BUILD_TESTS)

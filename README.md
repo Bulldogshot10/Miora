@@ -2,28 +2,29 @@
 
 **Understand your rhythm.**
 
-Miora is a private, offline-first menstrual cycle and symptom tracker for Android. The active migration target is a native C++20 application with a Qt Quick/QML presentation layer.
+Miora is a private, offline-first menstrual cycle and symptom tracker for Android. The active app is a native C++20 application with a Qt Quick/QML interface.
 
-## Repository status
+## Native Android application
 
-The C++ domain, prediction engine, application service, SQLCipher storage adapter, and encrypted-backup service are present under native/. The Qt Quick application entry point, QML screens, Android Keystore bridge, and Android packaging integration are still being migrated.
+The active Android app uses a C++20 domain and prediction engine, SQLCipher-backed local storage, a Qt Quick interface, and an Android Keystore adapter for the database key. The Qt app currently includes Home, Calendar, Check-in, and Insights screens.
 
-The former Rust/Tauri/Svelte implementation remains in the repository as a parity reference during the migration. It is not part of the active CI workflow and is not the target Android runtime.
+The debug APK is built by GitHub Actions from the native CMake/Qt Android project. Open the [Native CI workflow](https://github.com/Bulldogshot10/Miora/actions/workflows/native-ci.yml) and download the `miora-native-debug-apk` artifact from a successful run.
 
 ## Build and test the native backend
 
-Requirements: CMake 3.24+, a C++20 compiler, SQLCipher, OpenSSL, and Qt 6.6+ Core.
+Requirements: CMake 3.24+, a C++20 compiler, SQLCipher, OpenSSL, and Qt 6.6+.
 
 ```sh
 cmake -S native -B build/native \
   -DMIORA_BUILD_TESTS=ON \
   -DMIORA_BUILD_STORAGE=ON \
-  -DMIORA_BUILD_BACKUP=ON
+  -DMIORA_BUILD_BACKUP=ON \
+  -DMIORA_BUILD_APP=ON
 cmake --build build/native --parallel
 ctest --test-dir build/native --output-on-failure
 ```
 
-For a core-only build without SQLCipher or Qt:
+For a portable core-only build:
 
 ```sh
 cmake -S native -B build/native -DMIORA_BUILD_TESTS=ON
@@ -31,18 +32,23 @@ cmake --build build/native --parallel
 ctest --test-dir build/native --output-on-failure
 ```
 
-## Android application
+## Android toolchain
 
-The intended Android frontend is Qt Quick/QML with C++ presentation models and the native application service. The Qt Android build will use CMake and Android Gradle packaging. A debug APK is not produced by the current branch yet because the Qt application entry point, QML module, and Android platform bridge are not present.
+The Android build uses Qt 6.12, NDK r30, JDK 21, Android API 28+, and the ARM64 SQLCipher Android native library. GitHub Actions installs these pinned toolchains, builds the APK, checks the package ID and bundled SQLCipher library, and uploads the artifact.
 
-See:
-- [Native core](native/README.md)
-- [Migration status and remaining integration work](docs/architecture/native-migration-status.md)
-- [C++ migration architecture](docs/architecture/cpp-migration-frontend.md)
+## Migration boundary
+
+Rust, Tauri, Svelte, and Vite are no longer part of the active Android build or CI workflow. Their previous sources remain in the repository as a temporary compatibility reference while the Android home-screen widget and encrypted backup UI are completed in the native app. The native runtime does not load Rust or Tauri.
 
 ## Privacy and security
 
-Miora is designed for local-only data storage. The native storage adapter requires SQLCipher and refuses plain SQLite at runtime. Android database-key protection must continue using Android Keystore, and existing encrypted databases and backup exports must remain compatible during the frontend migration.
+Cycle and symptom records are stored locally in SQLCipher. Android protects the 32-byte database key with a non-exportable Android Keystore AES-GCM key. The wrapped key retains the existing v1 file format so existing installs can keep using their local database.
+
+## Remaining native work
+
+- Connect the existing C++ encrypted-backup service to the Insights screen.
+- Port the home-screen widget to the native repository and remove its old UniFFI bridge.
+- Add Android emulator coverage for first launch, encrypted database reopen, existing-install migration, and widget actions.
 
 ## License
 

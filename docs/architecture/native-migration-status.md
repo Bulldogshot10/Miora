@@ -4,34 +4,36 @@
 
 Branch: refactor/cpp-native-frontend
 
-The native C++20 core is implemented and is being hardened. The former Rust/Tauri/Svelte source remains in the repository only as a behavior and data-compatibility reference. Active CI must not invoke Cargo, Tauri, or npm.
+The active Android application is a Qt Quick/QML frontend backed by C++20 services and SQLCipher storage. Rust/Tauri/Svelte are no longer invoked by the active Android build or CI workflows. Their old source remains only as a temporary compatibility reference while the widget and backup UI are completed.
 
 ## Present
 
-- C++ date/domain, prediction, cycle-phase, and symptom inference modules.
+- C++ date/domain, prediction, cycle-phase, statistics, and symptom inference modules.
 - C++ application services for dashboard composition, period logging, bleeding check-ins, daily check-ins, and symptom-pattern summaries.
-- SQLCipher storage and schema migration adapter.
-- Qt Core/OpenSSL encrypted-backup service using the existing v1 backup envelope.
-- Native host CI covering the C++ core, SQLCipher adapter, and backup adapter.
+- SQLCipher storage, schema migration, encrypted database reopen, and invalid-key failure handling.
+- Qt Core/OpenSSL encrypted-backup envelope service using the existing v1 backup format.
+- Qt Quick/QML Home, Calendar, Check-in, and Insights screens.
+- C++ presentation controller connected to ApplicationService.
+- Android Keystore key bridge preserving the existing key alias and wrapped-key v1 format.
+- GitHub Actions host build/tests and an ARM64 Qt Android debug APK build.
 
-## Still required before a real native Android APK
+## Remaining native work
 
-1. Qt application entry point and Qt Quick/QML module.
-2. C++ presentation models/controllers wired to ApplicationService and BackupService.
-3. Android Keystore bridge that preserves the existing key alias, wrapped-key file format, AES-GCM parameters, and fail-closed behavior.
-4. Android package metadata, app resources, permissions, and CMake/Gradle integration.
-5. Port or replace the existing home-screen widget integration without UniFFI/Tauri dependencies.
-6. Device/emulator tests for first launch, existing encrypted database reopen, plaintext migration, backup restore, widget operations, and process relaunch.
-7. Qt Android workflow producing an ARM64 debug APK and uploading it as a GitHub Actions artifact.
+1. Connect BackupService export, encryption, decryption, and restore to the Qt Insights UI.
+2. Port the existing Android home-screen widget to the native repository and remove its UniFFI/Rust bridge.
+3. Add emulator smoke tests for first launch, existing encrypted database reopen, legacy plaintext migration, and process relaunch.
+4. Add widget action and encrypted-backup restore tests on Android.
 
-Until items 1–4 are integrated, a successful C++ backend build is not evidence that an Android APK can be packaged or launched. The native CI workflow deliberately tests the actual native backend and does not upload a placeholder APK.
+The native host CI already builds and tests the C++ core, SQLCipher repository, and backup adapter. The Android workflow is intended to produce a real ARM64 debug APK, not a placeholder backend artifact.
 
 ## Qt Android toolchain baseline
 
-Qt 6.12 documents Android API 28–37, NDK r30 (30.0.16248370), JDK 21, and Gradle 9.5.1 with Android Gradle Plugin 9.2.1. Keep the exact Qt patch version and toolchain pinned together in the future Android workflow. Qt recommends CMake-based Qt Quick/QML applications for the full Qt Android application path.
+Qt 6.12 documents Android API 28–37, NDK r30 (30.0.16248370), JDK 21, Gradle 9.5.1, and Android Gradle Plugin 9.2.1. The workflow pins the Qt kit, NDK, JDK, and API platform together.
+
+SQLCipher Android 4.21.0 is sourced from Maven Central. Its ARM64 shared library is bundled and linked to the C++ SQLite C API used by the repository.
 
 References:
 - https://doc.qt.io/qt-6/android.html
 - https://doc.qt.io/qt-6/deployment-android.html
-- https://doc.qt.io/qt-6/cmake-build-qml-application.html
-
+- https://github.com/sqlcipher/sqlcipher-android
+- https://central.sonatype.com/artifact/net.zetetic/sqlcipher-android
