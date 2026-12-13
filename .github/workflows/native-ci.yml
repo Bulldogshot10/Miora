@@ -42,7 +42,6 @@ jobs:
           host: linux
           target: desktop
           arch: linux_gcc_64
-          modules: qtbase
 
       - name: Configure complete native backend
         env:
@@ -60,9 +59,10 @@ jobs:
       - name: Run native tests
         run: ctest --test-dir build/native --output-on-failure
 
-      - name: Verify active workflows do not invoke legacy Rust/Tauri builds
+      - name: Verify only the native workflow is active
         run: |
-          if grep -RInE 'cargo (build|check|test|clippy)|tauri android|npm ci' .github/workflows; then
-            echo "::error::A workflow still invokes the retired Rust/Tauri build path."
+          unexpected="$(find .github/workflows -maxdepth 1 -type f ! -name 'native-ci.yml' -print)"
+          if [ -n "$unexpected" ]; then
+            printf 'Unexpected legacy workflow files remain:\n%s\n' "$unexpected"
             exit 1
           fi
