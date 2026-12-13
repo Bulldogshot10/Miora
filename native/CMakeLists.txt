@@ -77,6 +77,9 @@ if(MIORA_BUILD_APP)
     if(NOT MIORA_BUILD_STORAGE)
         message(FATAL_ERROR "MIORA_BUILD_APP requires MIORA_BUILD_STORAGE.")
     endif()
+    if(NOT MIORA_BUILD_BACKUP)
+        message(FATAL_ERROR "MIORA_BUILD_APP requires MIORA_BUILD_BACKUP for encrypted export and restore.")
+    endif()
     find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2)
     qt_standard_project_setup(REQUIRES 6.6)
 
@@ -95,6 +98,7 @@ if(MIORA_BUILD_APP)
     target_include_directories(miora_app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_link_libraries(miora_app PRIVATE
         Miora::Core
+        Miora::Backup
         Qt6::Core
         Qt6::Gui
         Qt6::Qml

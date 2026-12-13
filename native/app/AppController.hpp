@@ -28,9 +28,15 @@ public:
     Q_INVOKABLE QVariantMap loadDailyCheckin(const QString& iso_date);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void logPeriodStart(const QString& start_date, const QString& end_date);
-    Q_INVOKABLE void saveDailyCheckin(
+    Q_INVOKABLE bool saveDailyCheckin(
         const QString& iso_date, int mood_score, int energy_score,
         const QVariantList& symptoms);
+    Q_INVOKABLE bool reportBleedingStatus(
+        const QString& period_start, bool still_bleeding,
+        const QString& last_bleeding_date);
+    Q_INVOKABLE QVariantMap createEncryptedBackup(const QString& passphrase);
+    Q_INVOKABLE QVariantMap restoreEncryptedBackup(
+        const QString& encrypted_text, const QString& passphrase);
 
 signals:
     void dashboardChanged();

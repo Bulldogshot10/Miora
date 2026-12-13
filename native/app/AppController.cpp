@@ -1,5 +1,7 @@
 #include "AppController.hpp"
 
+#include "miora/backup.hpp"
+
 #include <QDate>
 #include <QDir>
 #include <QStandardPaths>
@@ -208,20 +210,70 @@ void AppController::updateDashboard(const miora::DashboardSnapshot& snapshot) {
     next.insert(QStringLiteral("latestNextPeriodStart"), snapshot.latest_next_period_start
         ? to_qstring(snapshot.latest_next_period_start->to_string()) : QString{});
 
+    next.insert(QStringLiteral("hasPhase"), snapshot.phase.has_value());
     if (snapshot.phase) {
+        const auto& phase = *snapshot.phase;
+        next.insert(QStringLiteral("phaseCode"),
+            QString::fromLatin1(miora::cycle_phase_key(phase.phase)));
         next.insert(QStringLiteral("phaseLabel"),
-            QString::fromUtf8(miora::cycle_phase_label(snapshot.phase->phase)));
+            QString::fromUtf8(miora::cycle_phase_label(phase.phase)));
         next.insert(QStringLiteral("phaseDescription"),
-            QString::fromUtf8(miora::cycle_phase_description(snapshot.phase->phase)));
-        next.insert(QStringLiteral("phaseConfidence"), snapshot.phase->confidence);
-        next.insert(QStringLiteral("isPersonalizedPhase"), snapshot.phase->is_personalized);
+            QString::fromUtf8(miora::cycle_phase_description(phase.phase)));
+        next.insert(QStringLiteral("phaseConfidence"), phase.confidence);
+        next.insert(QStringLiteral("isPersonalizedPhase"), phase.is_personalized);
+        next.insert(QStringLiteral("cycleHistoryAvailable"), phase.cycle_history_available);
+        next.insert(QStringLiteral("bleedingHistoryAvailable"), phase.bleeding_history_available);
+        next.insert(QStringLiteral("estimatedCycleLength"), phase.estimated_cycle_length);
+        next.insert(QStringLiteral("phaseCycleDay"), phase.cycle_day);
+        next.insert(QStringLiteral("completedIntervalsUsed"),
+            QVariant::fromValue(static_cast<qulonglong>(phase.completed_intervals_used)));
+        next.insert(QStringLiteral("completedBleedingDurationsUsed"),
+            QVariant::fromValue(static_cast<qulonglong>(phase.completed_bleeding_durations_used)));
+        next.insert(QStringLiteral("phaseProbabilities"), QVariantMap{
+            {QStringLiteral("menstrual"), phase.probabilities.menstrual},
+            {QStringLiteral("follicular"), phase.probabilities.follicular},
+            {QStringLiteral("ovulationWindow"), phase.probabilities.ovulation_window},
+            {QStringLiteral("luteal"), phase.probabilities.luteal},
+            {QStringLiteral("uncertain"), phase.probabilities.uncertain}
+        });
     } else {
+        next.insert(QStringLiteral("phaseCode"), QStringLiteral("learning"));
         next.insert(QStringLiteral("phaseLabel"), QStringLiteral("Still learning your cycle"));
         next.insert(QStringLiteral("phaseDescription"),
-            QStringLiteral("Log period dates to start building your personal cycle history."));
+            QStringLiteral("Log a period start to begin building your individual cycle pattern."));
         next.insert(QStringLiteral("phaseConfidence"), 0.0);
         next.insert(QStringLiteral("isPersonalizedPhase"), false);
+        next.insert(QStringLiteral("cycleHistoryAvailable"), false);
+        next.insert(QStringLiteral("bleedingHistoryAvailable"), false);
+        next.insert(QStringLiteral("estimatedCycleLength"), 0);
+        next.insert(QStringLiteral("phaseCycleDay"), 0);
+        next.insert(QStringLiteral("completedIntervalsUsed"), 0);
+        next.insert(QStringLiteral("completedBleedingDurationsUsed"), 0);
+        next.insert(QStringLiteral("phaseProbabilities"), QVariantMap{
+            {QStringLiteral("menstrual"), 0.0},
+            {QStringLiteral("follicular"), 0.0},
+            {QStringLiteral("ovulationWindow"), 0.0},
+            {QStringLiteral("luteal"), 0.0},
+            {QStringLiteral("uncertain"), 0.0}
+        });
     }
+
+    QVariantList symptom_patterns;
+    symptom_patterns.reserve(static_cast<qsizetype>(snapshot.symptom_patterns.size()));
+    for (const auto& pattern : snapshot.symptom_patterns) {
+        const auto code = miora::symptom_key(pattern.code);
+        const auto label = miora::symptom_label(pattern.code);
+        symptom_patterns.push_back(QVariantMap{
+            {QStringLiteral("code"), QString::fromLatin1(
+                code.data(), static_cast<qsizetype>(code.size()))},
+            {QStringLiteral("label"), QString::fromLatin1(
+                label.data(), static_cast<qsizetype>(label.size()))},
+            {QStringLiteral("probability"), pattern.probability},
+            {QStringLiteral("observationsUsed"),
+                QVariant::fromValue(static_cast<qulonglong>(pattern.observations_used))}
+        });
+    }
+    next.insert(QStringLiteral("symptomPatterns"), symptom_patterns);
 
     QStringList periods;
     periods.reserve(static_cast<qsizetype>(snapshot.period_starts.size()));
@@ -239,10 +291,20 @@ void AppController::updateDashboard(const miora::DashboardSnapshot& snapshot) {
 
     next.insert(QStringLiteral("hasBleedingPrompt"), snapshot.bleeding_prompt.has_value());
     if (snapshot.bleeding_prompt) {
+        next.insert(QStringLiteral("bleedingPromptPeriodStart"),
+            to_qstring(snapshot.bleeding_prompt->period_start.to_string()));
         next.insert(QStringLiteral("bleedingPromptDate"),
             to_qstring(snapshot.bleeding_prompt->check_date.to_string()));
         next.insert(QStringLiteral("predictedBleedingDuration"),
             snapshot.bleeding_prompt->predicted_bleeding_duration_days);
+        next.insert(QStringLiteral("completedBleedingDurationsUsed"),
+            QVariant::fromValue(static_cast<qulonglong>(
+                snapshot.bleeding_prompt->completed_bleeding_durations_used)));
+    } else {
+        next.insert(QStringLiteral("bleedingPromptPeriodStart"), QString{});
+        next.insert(QStringLiteral("bleedingPromptDate"), QString{});
+        next.insert(QStringLiteral("predictedBleedingDuration"), 0);
+        next.insert(QStringLiteral("completedBleedingDurationsUsed"), 0);
     }
 
     dashboard_ = std::move(next);
@@ -282,6 +344,7 @@ void AppController::logPeriodStart(const QString& start_date, const QString& end
 
 QVariantMap AppController::loadDailyCheckin(const QString& iso_date) {
     QVariantMap result;
+    result.insert(QStringLiteral("ok"), false);
     if (!service_) {
         result.insert(QStringLiteral("found"), false);
         setStatusMessage(QStringLiteral("The encrypted local database is not ready."));
@@ -291,6 +354,7 @@ QVariantMap AppController::loadDailyCheckin(const QString& iso_date) {
         const auto date = miora::Date::parse(iso_date.trimmed().toStdString());
         const auto record = service_->get_daily_checkin(date, todayDate());
         if (!record) {
+            result.insert(QStringLiteral("ok"), true);
             result.insert(QStringLiteral("found"), false);
             result.insert(QStringLiteral("moodScore"), 3);
             result.insert(QStringLiteral("energyScore"), 3);
@@ -298,6 +362,7 @@ QVariantMap AppController::loadDailyCheckin(const QString& iso_date) {
             return result;
         }
 
+        result.insert(QStringLiteral("ok"), true);
         result.insert(QStringLiteral("found"), true);
         result.insert(QStringLiteral("moodScore"), record->mood_score);
         result.insert(QStringLiteral("energyScore"), record->energy_score);
@@ -316,17 +381,18 @@ QVariantMap AppController::loadDailyCheckin(const QString& iso_date) {
         result.insert(QStringLiteral("symptoms"), symptoms);
     } catch (const std::exception& error) {
         result.insert(QStringLiteral("found"), false);
+        result.insert(QStringLiteral("error"), to_qstring(error.what()));
         setStatusMessage(to_qstring(error.what()));
     }
     return result;
 }
 
-void AppController::saveDailyCheckin(
+bool AppController::saveDailyCheckin(
     const QString& iso_date, int mood_score, int energy_score,
     const QVariantList& symptoms) {
     if (!service_) {
         setStatusMessage(QStringLiteral("The encrypted local database is not ready."));
-        return;
+        return false;
     }
     try {
         const auto date = miora::Date::parse(iso_date.trimmed().toStdString());
@@ -348,7 +414,78 @@ void AppController::saveDailyCheckin(
         updateDashboard(service_->save_daily_checkin(
             date, mood_score, energy_score, entries, todayDate()));
         setStatusMessage(QStringLiteral("Daily check-in saved."));
+        return true;
     } catch (const std::exception& error) {
         setStatusMessage(to_qstring(error.what()));
+        return false;
     }
+}
+
+bool AppController::reportBleedingStatus(
+    const QString& period_start, bool still_bleeding,
+    const QString& last_bleeding_date) {
+    if (!service_) {
+        setStatusMessage(QStringLiteral("The encrypted local database is not ready."));
+        return false;
+    }
+    try {
+        const auto start = miora::Date::parse(period_start.trimmed().toStdString());
+        std::optional<miora::Date> last_date;
+        if (!last_bleeding_date.trimmed().isEmpty()) {
+            last_date = miora::Date::parse(last_bleeding_date.trimmed().toStdString());
+        }
+        updateDashboard(service_->report_bleeding_status(
+            start, todayDate(), still_bleeding, last_date, todayDate()));
+        setStatusMessage(still_bleeding
+            ? QStringLiteral("Bleeding noted for today. Miora will check again tomorrow.")
+            : QStringLiteral("Bleeding end confirmed. Your personal model has been updated."));
+        return true;
+    } catch (const std::exception& error) {
+        setStatusMessage(to_qstring(error.what()));
+        return false;
+    }
+}
+
+QVariantMap AppController::createEncryptedBackup(const QString& passphrase) {
+    QVariantMap result;
+    if (!repository_) {
+        result.insert(QStringLiteral("ok"), false);
+        result.insert(QStringLiteral("error"),
+            QStringLiteral("The encrypted local database is not ready."));
+        return result;
+    }
+    try {
+        const auto document = miora::BackupService::export_document(*repository_);
+        const auto encrypted = miora::BackupService::encrypt(document, passphrase);
+        result.insert(QStringLiteral("ok"), true);
+        result.insert(QStringLiteral("encryptedText"), encrypted);
+        setStatusMessage(QStringLiteral("Encrypted backup created."));
+    } catch (const std::exception& error) {
+        result.insert(QStringLiteral("ok"), false);
+        result.insert(QStringLiteral("error"), to_qstring(error.what()));
+    }
+    return result;
+}
+
+QVariantMap AppController::restoreEncryptedBackup(
+    const QString& encrypted_text, const QString& passphrase) {
+    QVariantMap result;
+    if (!repository_ || !service_) {
+        result.insert(QStringLiteral("ok"), false);
+        result.insert(QStringLiteral("error"),
+            QStringLiteral("The encrypted local database is not ready."));
+        return result;
+    }
+    try {
+        const auto document = miora::BackupService::decrypt(encrypted_text, passphrase);
+        miora::BackupService::restore_document(*repository_, document, todayDate());
+        updateDashboard(service_->dashboard_snapshot(todayDate()));
+        result.insert(QStringLiteral("ok"), true);
+        setStatusMessage(QStringLiteral("Encrypted backup restored successfully."));
+    } catch (const std::exception& error) {
+        result.insert(QStringLiteral("ok"), false);
+        result.insert(QStringLiteral("error"), to_qstring(error.what()));
+        setStatusMessage(to_qstring(error.what()));
+    }
+    return result;
 }
