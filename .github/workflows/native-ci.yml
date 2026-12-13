@@ -189,7 +189,7 @@ jobs:
           path: build/android/**/*.apk
           if-no-files-found: error
           retention-days: 14
-android-emulator:
+  android-emulator:
     name: Build and launch Qt Android app in x86_64 emulator
     runs-on: ubuntu-24.04
     timeout-minutes: 90
