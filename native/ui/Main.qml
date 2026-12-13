@@ -656,8 +656,8 @@ ApplicationWindow {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.leftMargin: 16
-                        Layout.rightMargin: 16
+                        Layout.leftMargin: root.width <= 350 ? 0 : (root.width < 400 ? 4 : 12)
+                        Layout.rightMargin: root.width <= 350 ? 0 : (root.width < 400 ? 4 : 12)
                         implicitHeight: monthContent.implicitHeight + 32
                         radius: 18
                         color: root.surface
@@ -667,7 +667,7 @@ ApplicationWindow {
                         ColumnLayout {
                             id: monthContent
                             anchors.fill: parent
-                            anchors.margins: 16
+                            anchors.margins: root.width < 400 ? 0 : 12
                             spacing: 12
 
                             RowLayout {
@@ -726,7 +726,7 @@ ApplicationWindow {
                             GridLayout {
                                 Layout.fillWidth: true
                                 columns: 7
-                                columnSpacing: 2
+                                columnSpacing: 0
                                 rowSpacing: 3
 
                                 Repeater {
@@ -735,7 +735,9 @@ ApplicationWindow {
                                     delegate: Button {
                                         required property var modelData
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 48
                                         Layout.preferredHeight: 48
+                                        Layout.minimumHeight: 48
                                         padding: 1
                                         Accessible.name: root.calendarDateLabel(modelData.isoDate)
                                             + (modelData.isPeriodStart ? ", period first day" : "")
