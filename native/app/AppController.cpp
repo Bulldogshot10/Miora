@@ -3,6 +3,8 @@
 #include "miora/backup.hpp"
 
 #include <QDate>
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QDir>
 #include <QStandardPaths>
 #include <QSettings>
@@ -488,4 +490,14 @@ QVariantMap AppController::restoreEncryptedBackup(
         setStatusMessage(to_qstring(error.what()));
     }
     return result;
+}
+
+
+void AppController::copyTextToClipboard(const QString& text) {
+    if (auto* clipboard = QGuiApplication::clipboard()) {
+        clipboard->setText(text);
+        setStatusMessage(QStringLiteral("Copied to clipboard."));
+    } else {
+        setStatusMessage(QStringLiteral("Clipboard is unavailable on this device."));
+    }
 }

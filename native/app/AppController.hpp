@@ -37,6 +37,7 @@ public:
     Q_INVOKABLE QVariantMap createEncryptedBackup(const QString& passphrase);
     Q_INVOKABLE QVariantMap restoreEncryptedBackup(
         const QString& encrypted_text, const QString& passphrase);
+    Q_INVOKABLE void copyTextToClipboard(const QString& text);
 
 signals:
     void dashboardChanged();

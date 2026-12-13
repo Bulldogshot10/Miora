@@ -115,6 +115,15 @@ ApplicationWindow {
         return result
     }
 
+    function reverseDates(dates) {
+        const result = []
+        if (!dates)
+            return result
+        for (let index = dates.length - 1; index >= 0; --index)
+            result.push(dates[index])
+        return result
+    }
+
     function calendarDays() {
         const parts = root.calendarMonth.split("-")
         const year = Number(parts[0])
@@ -1575,44 +1584,47 @@ ApplicationWindow {
                                 }
                             }
 
-                            Slider {
-                                id: moodSlider
+                            GridLayout {
                                 Layout.fillWidth: true
-                                implicitHeight: 32
-                                from: 1
-                                to: 5
-                                stepSize: 1
-                                value: root.moodScore
-                                onMoved: {
-                                    root.moodScore = value
-                                    root.checkinDirty = true
-                                }
-                                background: Rectangle {
-                                    x: moodSlider.leftPadding
-                                    y: moodSlider.topPadding + moodSlider.availableHeight / 2 - height / 2
-                                    width: moodSlider.availableWidth
-                                    height: 4
-                                    radius: 2
-                                    color: root.line
-                                    Rectangle {
-                                        width: moodSlider.visualPosition * parent.width
-                                        height: parent.height
-                                        radius: 2
-                                        color: root.rose
+                                columns: width < 360 ? 2 : 3
+                                columnSpacing: 7
+                                rowSpacing: 7
+
+                                Repeater {
+                                    model: [
+                                        { score: 1, label: "Low" },
+                                        { score: 2, label: "Uneasy" },
+                                        { score: 3, label: "Okay" },
+                                        { score: 4, label: "Good" },
+                                        { score: 5, label: "Great" }
+                                    ]
+                                    delegate: Button {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 48
+                                        checkable: true
+                                        checked: Math.round(root.moodScore) === modelData.score
+                                        text: modelData.label
+                                        onClicked: {
+                                            root.moodScore = modelData.score
+                                            root.checkinDirty = true
+                                        }
+                                        contentItem: Label {
+                                            text: parent.parent.text
+                                            color: parent.parent.checked ? "#FFFFFF" : root.ink
+                                            font.pixelSize: 12
+                                            font.weight: parent.parent.checked
+                                                ? Font.DemiBold : Font.Medium
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                        background: Rectangle {
+                                            radius: 12
+                                            color: parent.checked ? root.rose : root.canvas
+                                            border.color: parent.checked ? root.rose : root.line
+                                            border.width: 1
+                                        }
                                     }
-                                }
-                                handle: Rectangle {
-                                    x: moodSlider.leftPadding
-                                        + moodSlider.visualPosition
-                                        * (moodSlider.availableWidth - width)
-                                    y: moodSlider.topPadding
-                                        + moodSlider.availableHeight / 2 - height / 2
-                                    width: 20
-                                    height: 20
-                                    radius: 10
-                                    color: root.rose
-                                    border.color: "#FFFFFF"
-                                    border.width: 3
                                 }
                             }
 
@@ -2219,7 +2231,7 @@ ApplicationWindow {
                             }
                             Label {
                                 Layout.fillWidth: true
-                                text: "Encrypted export and restore are being connected to the native app layer."
+                                text: "Encrypted export and restore run locally in the native application."
                                 color: root.muted
                                 font.pixelSize: 12
                                 wrapMode: Text.WordWrap
@@ -2287,7 +2299,7 @@ ApplicationWindow {
                                 wrapMode: Text.WordWrap
                             }
                             Repeater {
-                                model: root.recentDates(miora.dashboard.periodStarts).reverse()
+                                model: root.reverseDates(miora.dashboard.periodStarts)
                                 delegate: RowLayout {
                                     required property string modelData
                                     Layout.fillWidth: true
