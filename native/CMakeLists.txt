@@ -33,7 +33,7 @@ endif()
 if(MIORA_BUILD_STORAGE)
     find_path(SQLCIPHER_INCLUDE_DIR sqlite3.h
         HINTS ENV SQLCIPHER_ROOT
-        PATH_SUFFIXES include
+        PATH_SUFFIXES include include/sqlcipher sqlcipher
         REQUIRED
     )
     find_library(SQLCIPHER_LIBRARY NAMES sqlcipher

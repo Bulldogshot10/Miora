@@ -3,8 +3,11 @@
 
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <iostream>
+#include <limits>
 #include <numeric>
+#include <stdexcept>
 #include <vector>
 
 using miora::Date;
@@ -18,6 +21,30 @@ void test_date_arithmetic() {
     assert(start.add_days(28) == end);
     assert(miora::cycle_day(start, end) == 29U);
     assert(miora::cycle_length_days(start, end) == 28U);
+}
+
+void test_date_range_boundaries() {
+    const Date first{1, 1, 1};
+    const Date last{9999, 12, 31};
+    assert(first.to_string() == "0001-01-01");
+    assert(last.to_string() == "9999-12-31");
+
+    const auto must_reject = [](auto&& operation) {
+        bool rejected = false;
+        try {
+            operation();
+        } catch (const std::exception&) {
+            rejected = true;
+        }
+        assert(rejected);
+    };
+
+    must_reject([] { static_cast<void>(Date{0, 1, 1}); });
+    must_reject([] { static_cast<void>(Date{10000, 1, 1}); });
+    must_reject([&] { static_cast<void>(first.add_days(-1)); });
+    must_reject([&] { static_cast<void>(last.add_days(1)); });
+    must_reject([&] { static_cast<void>(first.add_days(std::numeric_limits<std::int64_t>::min())); });
+    must_reject([&] { static_cast<void>(last.add_days(std::numeric_limits<std::int64_t>::max())); });
 }
 
 void test_cycle_posterior() {
@@ -98,6 +125,7 @@ void test_symptom_model_hides_unreported_days() {
 
 int main() {
     test_date_arithmetic();
+    test_date_range_boundaries();
     test_cycle_posterior();
     test_changepoint_weights();
     test_prediction_and_phase();

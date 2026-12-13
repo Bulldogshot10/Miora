@@ -11,6 +11,17 @@ bool valid_date(const std::chrono::year_month_day& value) noexcept {
     return value.ok();
 }
 
+std::chrono::year_month_day make_date(int year, unsigned month, unsigned day) {
+    if (year < 1 || year > 9999) {
+        throw std::invalid_argument("Year is outside the supported range.");
+    }
+    return {
+        std::chrono::year{year},
+        std::chrono::month{month},
+        std::chrono::day{day}
+    };
+}
+
 int parse_integer(std::string_view text, const char* field) {
     int value = 0;
     const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
@@ -23,9 +34,7 @@ int parse_integer(std::string_view text, const char* field) {
 } // namespace
 
 Date::Date(int year, unsigned month, unsigned day)
-    : value_(std::chrono::year{year},
-             std::chrono::month{month},
-             std::chrono::day{day}) {
+    : value_(make_date(year, month, day)) {
     if (!valid_date(value_)) {
         throw std::invalid_argument("Invalid calendar date.");
     }
@@ -57,9 +66,22 @@ std::string Date::to_string() const {
 }
 
 Date Date::add_days(std::int64_t days) const {
-    const auto current = std::chrono::sys_days{value_};
+    using namespace std::chrono;
+    const auto current = sys_days{value_};
+    const auto minimum = sys_days{year{1}/January/1};
+    const auto maximum = sys_days{year{9999}/December/31};
+    const auto current_count = current.time_since_epoch().count();
+    const auto minimum_count = minimum.time_since_epoch().count();
+    const auto maximum_count = maximum.time_since_epoch().count();
+
+    // Check bounds before adding so an extreme int64_t offset cannot overflow
+    // the chrono duration representation.
+    if (days < minimum_count - current_count || days > maximum_count - current_count) {
+        throw std::out_of_range("Date arithmetic exceeded the supported calendar range.");
+    }
+
     const auto updated = current + std::chrono::days{days};
-    const std::chrono::year_month_day result{updated};
+    const year_month_day result{updated};
     if (!result.ok()) {
         throw std::out_of_range("Date arithmetic exceeded the supported calendar range.");
     }

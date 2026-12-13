@@ -23,6 +23,35 @@ std::optional<std::uint32_t> observed_bleeding_through_cycle_day(
     return static_cast<std::uint32_t>(record->start_date.days_until(*record->last_observation) + 1);
 }
 
+void validate_daily_checkin(
+    std::int32_t mood_score, std::int32_t energy_score,
+    const std::vector<SymptomEntry>& symptoms) {
+    if (mood_score < 1 || mood_score > 5 || energy_score < 1 || energy_score > 5) {
+        throw std::invalid_argument("Mood and energy scores must be between 1 and 5.");
+    }
+    if (symptoms.size() > 5U) {
+        throw std::invalid_argument("A check-in cannot contain more than five symptoms.");
+    }
+
+    std::array<bool, 5> seen{};
+    for (const auto& symptom : symptoms) {
+        const auto index = static_cast<std::size_t>(symptom.code);
+        if (index >= seen.size() || symptom_key(symptom.code).empty()) {
+            throw std::invalid_argument("A check-in contains an unknown symptom code.");
+        }
+        if (seen[index]) {
+            throw std::invalid_argument("A check-in contains a duplicate symptom.");
+        }
+        seen[index] = true;
+
+        const auto severity = static_cast<std::int32_t>(symptom.severity);
+        if (severity < static_cast<std::int32_t>(Severity::Mild) ||
+            severity > static_cast<std::int32_t>(Severity::Severe)) {
+            throw std::invalid_argument("Symptom severity must be mild, moderate, or severe.");
+        }
+    }
+}
+
 } // namespace
 
 DashboardSnapshot ApplicationService::dashboard_snapshot(const Date& today) const {
@@ -107,6 +136,7 @@ DashboardSnapshot ApplicationService::save_daily_checkin(
     const Date& date, std::int32_t mood_score, std::int32_t energy_score,
     const std::vector<SymptomEntry>& symptoms, const Date& today) {
     if (date > today) throw std::invalid_argument("A check-in date cannot be in the future.");
+    validate_daily_checkin(mood_score, energy_score, symptoms);
     repository_.save_daily_checkin(date, mood_score, energy_score, symptoms);
     return dashboard_snapshot(today);
 }
