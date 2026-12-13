@@ -1654,7 +1654,7 @@ ApplicationWindow {
                             }
 
                             Repeater {
-                                model: root.recentDates(miora.dashboard.periodStarts)
+                                model: root.reverseDates(miora.dashboard.periodStarts)
                                 delegate: RowLayout {
                                     required property string modelData
                                     Layout.fillWidth: true
@@ -1681,7 +1681,7 @@ ApplicationWindow {
                             }
 
                             Repeater {
-                                model: root.recentDates(miora.dashboard.checkinDates)
+                                model: root.reverseDates(miora.dashboard.checkinDates)
                                 delegate: RowLayout {
                                     required property string modelData
                                     Layout.fillWidth: true

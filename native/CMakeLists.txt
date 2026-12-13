@@ -148,7 +148,25 @@ if(MIORA_BUILD_APP)
         add_dependencies(miora_app miora_widget)
 
         # Package the ABI-matched OpenSSL 3 runtime used by encrypted backups.
-        add_android_openssl_libraries(miora_app)
+        # Keep the library locations explicit in QT_ANDROID_EXTRA_LIBS; this
+        # avoids relying on a helper's directory-scoped list during androiddeployqt.
+        set(MIORA_OPENSSL_ROOT "${android_openssl_SOURCE_DIR}")
+        if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+            set(MIORA_OPENSSL_ROOT "${MIORA_OPENSSL_ROOT}/no-asm")
+        endif()
+        set(MIORA_OPENSSL_ABI_DIR
+            "${MIORA_OPENSSL_ROOT}/ssl_3/${CMAKE_ANDROID_ARCH_ABI}")
+        foreach(OPENSSL_RUNTIME libcrypto_3.so libssl_3.so)
+            if(NOT EXISTS "${MIORA_OPENSSL_ABI_DIR}/${OPENSSL_RUNTIME}")
+                message(FATAL_ERROR
+                    "Missing Android OpenSSL runtime: ${MIORA_OPENSSL_ABI_DIR}/${OPENSSL_RUNTIME}")
+            endif()
+        endforeach()
+        target_link_libraries(miora_app PRIVATE OpenSSL::SSL OpenSSL::Crypto)
+        set_property(TARGET miora_app APPEND PROPERTY QT_ANDROID_EXTRA_LIBS
+            "${MIORA_OPENSSL_ABI_DIR}/libcrypto_3.so"
+            "${MIORA_OPENSSL_ABI_DIR}/libssl_3.so"
+        )
     endif()
 
     qt_finalize_executable(miora_app)
