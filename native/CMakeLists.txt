@@ -74,6 +74,13 @@ if(MIORA_BUILD_TESTS)
     target_link_libraries(miora_core_tests PRIVATE Miora::Core)
     add_test(NAME miora_core_tests COMMAND miora_core_tests)
 
+    if(MIORA_BUILD_STORAGE)
+        add_executable(miora_storage_tests tests/storage_tests.cpp)
+        target_include_directories(miora_storage_tests PRIVATE ${SQLCIPHER_INCLUDE_DIR})
+        target_link_libraries(miora_storage_tests PRIVATE Miora::Core)
+        add_test(NAME miora_storage_tests COMMAND miora_storage_tests)
+    endif()
+
     if(MIORA_BUILD_BACKUP)
         add_executable(miora_backup_tests tests/backup_tests.cpp)
         target_link_libraries(miora_backup_tests PRIVATE Miora::Backup)
