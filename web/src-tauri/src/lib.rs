@@ -17,10 +17,10 @@ use miora::engine::{
 use miora::storage::{
     repository::{DailyCheckinBackupRecord, PeriodBackupRecord, PeriodBleedingRecord, Repository},
     workspace::{
-        WorkspaceAutomationRecord, WorkspaceCommentRecord, WorkspaceDatabaseRecord,
-        WorkspaceDatabaseRowRecord, WorkspaceDatabaseViewRecord, WorkspaceNotificationRecord,
-        WorkspacePageRecord, WorkspacePageRevisionRecord, WorkspaceReminderRecord,
-        WorkspaceRepository,
+        WorkspaceAutomationRecord, WorkspaceCanvasEdgeRecord, WorkspaceCanvasNodeRecord,
+        WorkspaceCommentRecord, WorkspaceDatabaseRecord, WorkspaceDatabaseRowRecord,
+        WorkspaceDatabaseViewRecord, WorkspaceNotificationRecord, WorkspacePageRecord,
+        WorkspacePageRevisionRecord, WorkspaceReminderRecord, WorkspaceRepository,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -117,6 +117,63 @@ struct WorkspacePageDto {
 
 
 
+
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceCanvasNodeDto {
+    id: i64,
+    page_id: Option<i64>,
+    title: String,
+    body: String,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    color: String,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<WorkspaceCanvasNodeRecord> for WorkspaceCanvasNodeDto {
+    fn from(record: WorkspaceCanvasNodeRecord) -> Self {
+        Self {
+            id: record.id,
+            page_id: record.page_id,
+            title: record.title,
+            body: record.body,
+            x: record.x,
+            y: record.y,
+            width: record.width,
+            height: record.height,
+            color: record.color,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceCanvasEdgeDto {
+    id: i64,
+    from_node_id: i64,
+    to_node_id: i64,
+    label: String,
+    created_at: String,
+}
+
+impl From<WorkspaceCanvasEdgeRecord> for WorkspaceCanvasEdgeDto {
+    fn from(record: WorkspaceCanvasEdgeRecord) -> Self {
+        Self {
+            id: record.id,
+            from_node_id: record.from_node_id,
+            to_node_id: record.to_node_id,
+            label: record.label,
+            created_at: record.created_at,
+        }
+    }
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1124,6 +1181,94 @@ fn workspace_search_pages(
 
 
 
+
+#[tauri::command]
+fn workspace_list_canvas_nodes(
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceCanvasNodeDto>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.list_canvas_nodes()
+        .map(|items| items.into_iter().map(WorkspaceCanvasNodeDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_canvas_node(
+    page_id: Option<i64>,
+    title: String,
+    body: String,
+    x: f64,
+    y: f64,
+    color: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.create_canvas_node(page_id, &title, &body, x, y, &color)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_save_canvas_node(
+    id: i64,
+    title: String,
+    body: String,
+    x: f64,
+    y: f64,
+    color: String,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.save_canvas_node(id, &title, &body, x, y, &color)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_canvas_node(
+    id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.delete_canvas_node(id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_canvas_edges(
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceCanvasEdgeDto>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.list_canvas_edges()
+        .map(|items| items.into_iter().map(WorkspaceCanvasEdgeDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_canvas_edge(
+    from_node_id: i64,
+    to_node_id: i64,
+    label: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.create_canvas_edge(from_node_id, to_node_id, &label)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_canvas_edge(
+    id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.delete_canvas_edge(id).map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 fn workspace_list_databases(
     backend: State<'_, BackendState>,
@@ -1578,6 +1723,13 @@ pub fn run() {
             workspace_archive_page,
             workspace_delete_page,
             workspace_search_pages,
+            workspace_list_canvas_nodes,
+            workspace_create_canvas_node,
+            workspace_save_canvas_node,
+            workspace_delete_canvas_node,
+            workspace_list_canvas_edges,
+            workspace_create_canvas_edge,
+            workspace_delete_canvas_edge,
             workspace_list_databases,
             workspace_create_database,
             workspace_save_database,
