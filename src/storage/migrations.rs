@@ -28,7 +28,7 @@ CREATE TABLE symptoms (
 "#;
 
 pub fn migrate(connection: &Connection) -> Result<()> {
-    const LATEST_SCHEMA_VERSION: i32 = 3;
+    const LATEST_SCHEMA_VERSION: i32 = 4;
     let version: i32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
 
     if version > LATEST_SCHEMA_VERSION {
@@ -296,6 +296,52 @@ pub fn migrate(connection: &Connection) -> Result<()> {
             );
 
             PRAGMA user_version = 3;
+            COMMIT;
+            "#,
+        )?;
+    }
+
+
+    if version < 4 {
+        connection.execute_batch(
+            r#"
+            BEGIN IMMEDIATE;
+
+            CREATE TABLE workspace_note_review_state (
+                page_id INTEGER PRIMARY KEY REFERENCES workspace_pages(id) ON DELETE CASCADE,
+                last_reviewed_at TEXT,
+                next_review_at TEXT NOT NULL,
+                interval_days INTEGER NOT NULL DEFAULT 7,
+                review_count INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX idx_workspace_review_due
+                ON workspace_note_review_state(next_review_at);
+
+            CREATE TABLE workspace_note_reflections (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                page_id INTEGER NOT NULL REFERENCES workspace_pages(id) ON DELETE CASCADE,
+                rating TEXT NOT NULL CHECK (rating IN ('again', 'hard', 'good', 'easy')),
+                reflection TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX idx_workspace_reflections_page
+                ON workspace_note_reflections(page_id, created_at DESC);
+
+            CREATE TABLE workspace_achievements (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                icon TEXT NOT NULL DEFAULT '🏆',
+                achieved_at TEXT NOT NULL,
+                page_id INTEGER REFERENCES workspace_pages(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX idx_workspace_achievements_date
+                ON workspace_achievements(achieved_at DESC, created_at DESC);
+            CREATE INDEX idx_workspace_achievements_page
+                ON workspace_achievements(page_id);
+
+            PRAGMA user_version = 4;
             COMMIT;
             "#,
         )?;
