@@ -32,6 +32,24 @@ function writeBrowserPages(pages: WorkspacePage[]): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(pages));
 }
 
+function recordBrowserActivity(eventType: string, pageId: number): void {
+  try {
+    const key = "miora.workspace.activity.v1";
+    const raw: unknown = JSON.parse(localStorage.getItem(key) || "[]");
+    const events = Array.isArray(raw) ? raw as Array<Record<string, unknown>> : [];
+    events.push({
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      eventType,
+      entityType: "page",
+      resourceId: pageId,
+      createdAt: new Date().toISOString(),
+    });
+    localStorage.setItem(key, JSON.stringify(events.slice(-1000)));
+  } catch {
+    // Local activity is optional metadata; page writes remain authoritative.
+  }
+}
+
 export async function listWorkspacePages(): Promise<WorkspacePage[]> {
   if (runningInTauri()) return invoke<WorkspacePage[]>("workspace_list_pages");
   return readBrowserPages()
@@ -56,6 +74,7 @@ export async function createWorkspacePage(title: string, parentId: number | null
     createdAt: now, updatedAt: now,
   });
   writeBrowserPages(pages);
+  recordBrowserActivity("page.created", id);
   return id;
 }
 
@@ -110,6 +129,11 @@ export async function saveWorkspacePage(
   }
   pages[index] = { ...previous, title, icon, bodyJson, propertiesJson, updatedAt: new Date().toISOString() };
   writeBrowserPages(pages);
+  if (
+    previous.title !== title ||
+    previous.bodyJson !== bodyJson ||
+    previous.propertiesJson !== propertiesJson
+  ) recordBrowserActivity("page.updated", id);
 }
 
 export async function setWorkspaceFavorite(id: number, favorite: boolean): Promise<void> {
@@ -136,6 +160,7 @@ export async function archiveWorkspacePage(id: number): Promise<void> {
   page.isArchived = true;
   page.updatedAt = new Date().toISOString();
   writeBrowserPages(pages);
+  recordBrowserActivity("page.archived", id);
 }
 
 
@@ -156,6 +181,7 @@ export async function restoreWorkspacePage(id: number): Promise<void> {
   page.isArchived = false;
   page.updatedAt = new Date().toISOString();
   writeBrowserPages(pages);
+  recordBrowserActivity("page.restored", id);
 }
 
 export async function deleteWorkspacePage(id: number): Promise<void> {
