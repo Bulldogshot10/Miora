@@ -3389,3 +3389,269 @@ a:focus-visible {
     grid-column: auto;
   }
 }
+
+
+/* Local workspace calendar */
+.workspace-calendar-shell {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 18px;
+  padding: clamp(16px, 3vw, 30px);
+}
+
+.workspace-calendar-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+}
+
+.workspace-calendar-header h2 {
+  margin: 5px 0;
+  color: var(--foreground);
+  font-size: clamp(24px, 3vw, 32px);
+  letter-spacing: -.045em;
+}
+
+.workspace-calendar-header p:not(.workspace-eyebrow) {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.workspace-calendar-month-nav {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.workspace-calendar-month-nav strong {
+  min-width: 145px;
+  color: var(--foreground);
+  font-size: 13px;
+  text-align: center;
+}
+
+.workspace-calendar-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(240px, .7fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.workspace-calendar-grid,
+.workspace-calendar-agenda {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--surface);
+}
+
+.workspace-calendar-weekdays,
+.workspace-calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.workspace-calendar-weekdays {
+  margin-bottom: 7px;
+}
+
+.workspace-calendar-weekdays span {
+  padding: 8px 0;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+  text-align: center;
+}
+
+.workspace-calendar-day {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: clamp(44px, 5vw, 65px);
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 9px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.workspace-calendar-day:hover {
+  background: var(--surface-soft);
+}
+
+.workspace-calendar-day.outside {
+  color: var(--muted);
+  opacity: .45;
+}
+
+.workspace-calendar-day.today span {
+  display: grid;
+  width: 25px;
+  height: 25px;
+  place-items: center;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+  font-weight: 800;
+}
+
+.workspace-calendar-day.selected {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.workspace-calendar-day i {
+  position: absolute;
+  bottom: 7px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.workspace-calendar-agenda {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.workspace-calendar-agenda-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.workspace-calendar-agenda-heading h3 {
+  margin: 4px 0 0;
+  color: var(--foreground);
+  font-size: 14px;
+}
+
+.workspace-calendar-agenda-heading > svg {
+  color: var(--primary);
+}
+
+.workspace-calendar-event-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.workspace-calendar-event-list article {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 36px 10px 11px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--primary);
+  border-radius: 9px;
+  background: var(--surface-soft);
+}
+
+.workspace-calendar-event-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--primary-strong);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.workspace-calendar-event-list article strong {
+  color: var(--foreground);
+  font-size: 12px;
+}
+
+.workspace-calendar-event-list article p,
+.workspace-calendar-event-list article small {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.workspace-calendar-event-list article button {
+  position: absolute;
+  top: 8px;
+  right: 7px;
+  width: 27px;
+  height: 27px;
+}
+
+.workspace-calendar-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 13px;
+  border-top: 1px solid var(--border);
+}
+
+.workspace-calendar-form h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 3px;
+  color: var(--foreground);
+  font-size: 12px;
+}
+
+.workspace-calendar-form input,
+.workspace-calendar-form textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 11px;
+}
+
+.workspace-calendar-form label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.workspace-calendar-form label input {
+  width: 125px;
+}
+
+@media (max-width: 760px) {
+  .workspace-section-nav {
+    grid-template-columns: repeat(7, max-content);
+  }
+
+  .workspace-calendar-shell {
+    padding: 14px 12px 24px;
+  }
+
+  .workspace-calendar-header {
+    flex-direction: column;
+  }
+
+  .workspace-calendar-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
