@@ -47,14 +47,14 @@ Pairspace was designed as a shared workspace for multiple Cloudflare Access iden
 - Live multi-device collaboration and remote presence are not available in the offline architecture. Local revisions and user-controlled export/import preserve the useful individual workflows.
 - Published public pages and Access-protected links are removed from the local-only build.
 - Webhooks and third-party integrations are not executed by local automations. Local automations are limited to explicit on-device actions.
-- Remote AI providers are removed. AI features remain unavailable until a local inference runtime is connected.
+- AI is excluded from Miora entirely. No local model runtime or remote AI provider is included.
 - Existing Pairspace data needs a one-time export from the old deployment and an explicit local import path. No silent background migration is performed.
 
 ## Privacy boundaries
 
 - Cycle tables remain owned by the existing Cycle repository and are never queried by Workspace commands.
 - Workspace search searches only Workspace tables.
-- Local AI context retrieval must be scoped to Workspace unless the user explicitly selects another source in a future feature.
+- Workspace search, automation rules, and notifications only access Workspace data. Cycle records stay separate.
 - Android release must continue to omit the INTERNET permission.
 - Browser preview may use localStorage as a development fallback, matching the existing Miora preview model. Native Android and desktop builds use the encrypted SQLite store.
 
