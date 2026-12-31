@@ -8,6 +8,7 @@
   import CalendarScreen from "./screens/CalendarScreen.svelte";
   import CheckinScreen from "./screens/CheckinScreen.svelte";
   import InsightsScreen from "./screens/InsightsScreen.svelte";
+  import WorkspaceScreen from "./screens/WorkspaceScreen.svelte";
 
   import {
     getDashboardSnapshot,
@@ -19,6 +20,7 @@
   import { EMPTY_SNAPSHOT, type DashboardSnapshot, type DailyCheckinInput, type Tab } from "$lib/types";
 
   let activeTab: Tab = "home";
+  let activeModule: "cycle" | "workspace" = "cycle";
   let snapshot: DashboardSnapshot = { ...EMPTY_SNAPSHOT };
   let loading = true;
   let busy = false;
@@ -146,10 +148,15 @@
       </a>
 
       <nav class="desktop-nav" aria-label="Main navigation">
-        <button class:active={activeTab === "home"} onclick={() => navigate("home")}>Home</button>
-        <button class:active={activeTab === "calendar"} onclick={() => navigate("calendar")}>Calendar</button>
-        <button class:active={activeTab === "checkin"} onclick={() => navigate("checkin")}>Check-in</button>
-        <button class:active={activeTab === "insights"} onclick={() => navigate("insights")}>Insights</button>
+        <button class:active={activeModule === "cycle"} onclick={() => { activeModule = "cycle"; }}>Cycle</button>
+        <button class:active={activeModule === "workspace"} onclick={() => { activeModule = "workspace"; }}>Workspace</button>
+        {#if activeModule === "cycle"}
+          <span class="nav-divider" aria-hidden="true"></span>
+          <button class:active={activeTab === "home"} onclick={() => navigate("home")}>Home</button>
+          <button class:active={activeTab === "calendar"} onclick={() => navigate("calendar")}>Calendar</button>
+          <button class:active={activeTab === "checkin"} onclick={() => navigate("checkin")}>Check-in</button>
+          <button class:active={activeTab === "insights"} onclick={() => navigate("insights")}>Insights</button>
+        {/if}
       </nav>
 
       <button class="theme-toggle" type="button" onclick={toggleMode} aria-label="Toggle light and dark mode" title="Toggle theme">
@@ -158,7 +165,10 @@
     </div>
   </header>
 
-  <main class="page">
+  <main class="page" class:workspace-page={activeModule === "workspace"}>
+    {#if activeModule === "workspace"}
+      <WorkspaceScreen />
+    {:else}
     {#if loading}
       <div class="loading-state" role="status">
         <span class="loading-dot"></span>
@@ -203,5 +213,7 @@
     {/if}
   </main>
 
-  <BottomNav active={activeTab} onChange={navigate} />
+  {#if activeModule === "cycle"}
+    <BottomNav active={activeTab} onChange={navigate} />
+  {/if}
 </div>
