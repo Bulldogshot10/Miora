@@ -631,6 +631,22 @@
   .workspace-db-header-actions {
     justify-content: flex-start;
   }
+
+  .workspace-feature-heading { align-items: flex-start; flex-direction: column; }
+  .workspace-progress-heading-actions { width: 100%; justify-content: flex-start; }
+  .workspace-progress-columns { grid-template-columns: minmax(0, 1fr); }
+  .workspace-progress-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .workspace-review-list { grid-template-columns: minmax(0, 1fr); }
+  .workspace-feature-dialog { max-height: calc(100dvh - 28px - env(safe-area-inset-bottom)); padding: 17px; }
+  .workspace-archive-toolbar { align-items: stretch; flex-direction: column; }
+  .workspace-archive-search { width: 100%; }
+  .workspace-archive-row { align-items: flex-start; flex-wrap: wrap; }
+  .workspace-archive-actions { width: 100%; justify-content: flex-end; }
+  .workspace-progress-event-meta { align-items: flex-start; flex-direction: column; gap: 3px; }
+  .workspace-achievement-form-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workspace-note-review { padding: 14px; }
+  .workspace-note-review-heading { align-items: flex-start; flex-direction: column; }
+  .workspace-review-ratings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 360px) {
