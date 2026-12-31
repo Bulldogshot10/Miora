@@ -216,6 +216,39 @@ impl WorkspaceRepository {
 
 
 
+
+#[derive(Debug, Clone)]
+pub struct WorkspaceDatabaseRecord {
+    pub id: i64,
+    pub title: String,
+    pub description: String,
+    pub schema_json: String,
+    pub is_archived: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct WorkspaceDatabaseRowRecord {
+    pub id: i64,
+    pub database_id: i64,
+    pub values_json: String,
+    pub position: f64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct WorkspaceDatabaseViewRecord {
+    pub id: i64,
+    pub database_id: i64,
+    pub name: String,
+    pub view_type: String,
+    pub config_json: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct WorkspacePageRevisionRecord {
     pub id: i64,
@@ -274,6 +307,269 @@ pub struct WorkspaceNotificationRecord {
 }
 
 impl WorkspaceRepository {
+
+
+    pub fn list_databases(
+        &self,
+    ) -> Result<Vec<WorkspaceDatabaseRecord>, Box<dyn std::error::Error>> {
+        let mut statement = self.database.connection().prepare(
+            "SELECT id, title, description, schema_json, is_archived, created_at, updated_at
+             FROM workspace_databases
+             WHERE is_archived = 0
+             ORDER BY updated_at DESC, id DESC
+             LIMIT 200",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(WorkspaceDatabaseRecord {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                description: row.get(2)?,
+                schema_json: row.get(3)?,
+                is_archived: row.get::<_, i64>(4)? != 0,
+                created_at: row.get(5)?,
+                updated_at: row.get(6)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn create_database(
+        &self,
+        title: &str,
+        description: &str,
+        schema_json: &str,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        let title = validate_text(title, "Database title", 120)?;
+        let description = validate_text_allow_empty(description, "Database description", 1_000)?;
+        validate_json_object(schema_json, "Database schema")?;
+        let transaction = self.database.connection().unchecked_transaction()?;
+        transaction.execute(
+            "INSERT INTO workspace_databases (title, description, schema_json)
+             VALUES (?1, ?2, ?3)",
+            params![title, description, schema_json],
+        )?;
+        let id = transaction.last_insert_rowid();
+        transaction.execute(
+            "INSERT INTO workspace_database_views (database_id, name, view_type, config_json)
+             VALUES (?1, 'Table', 'table', '{}')",
+            params![id],
+        )?;
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('database.created', 'database', ?1)",
+            params![id],
+        )?;
+        transaction.commit()?;
+        Ok(id)
+    }
+
+    pub fn save_database(
+        &self,
+        id: i64,
+        title: &str,
+        description: &str,
+        schema_json: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let title = validate_text(title, "Database title", 120)?;
+        let description = validate_text_allow_empty(description, "Database description", 1_000)?;
+        validate_json_object(schema_json, "Database schema")?;
+        let changed = self.database.connection().execute(
+            "UPDATE workspace_databases
+             SET title = ?1, description = ?2, schema_json = ?3,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?4 AND is_archived = 0",
+            params![title, description, schema_json, id],
+        )?;
+        if changed == 0 {
+            return Err("The database could not be found.".into());
+        }
+        Ok(())
+    }
+
+    pub fn archive_database(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
+        let changed = self.database.connection().execute(
+            "UPDATE workspace_databases
+             SET is_archived = 1, updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?1",
+            params![id],
+        )?;
+        if changed == 0 {
+            return Err("The database could not be found.".into());
+        }
+        Ok(())
+    }
+
+    pub fn list_database_rows(
+        &self,
+        database_id: i64,
+    ) -> Result<Vec<WorkspaceDatabaseRowRecord>, Box<dyn std::error::Error>> {
+        let mut statement = self.database.connection().prepare(
+            "SELECT id, database_id, values_json, position, created_at, updated_at
+             FROM workspace_database_rows
+             WHERE database_id = ?1
+             ORDER BY position ASC, id ASC
+             LIMIT 10_000",
+        )?;
+        let rows = statement.query_map(params![database_id], |row| {
+            Ok(WorkspaceDatabaseRowRecord {
+                id: row.get(0)?,
+                database_id: row.get(1)?,
+                values_json: row.get(2)?,
+                position: row.get(3)?,
+                created_at: row.get(4)?,
+                updated_at: row.get(5)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn create_database_row(
+        &self,
+        database_id: i64,
+        values_json: &str,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        validate_json_object(values_json, "Database row values")?;
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let exists: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM workspace_databases WHERE id = ?1 AND is_archived = 0)",
+            params![database_id],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            return Err("The database could not be found.".into());
+        }
+        let position: f64 = transaction.query_row(
+            "SELECT COALESCE(MAX(position), -1) + 1
+             FROM workspace_database_rows WHERE database_id = ?1",
+            params![database_id],
+            |row| row.get(0),
+        )?;
+        transaction.execute(
+            "INSERT INTO workspace_database_rows (database_id, values_json, position)
+             VALUES (?1, ?2, ?3)",
+            params![database_id, values_json, position],
+        )?;
+        let id = transaction.last_insert_rowid();
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('database.row_created', 'database_row', ?1)",
+            params![id],
+        )?;
+        transaction.commit()?;
+        Ok(id)
+    }
+
+    pub fn save_database_row(
+        &self,
+        id: i64,
+        values_json: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        validate_json_object(values_json, "Database row values")?;
+        let changed = self.database.connection().execute(
+            "UPDATE workspace_database_rows
+             SET values_json = ?1, updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?2",
+            params![values_json, id],
+        )?;
+        if changed == 0 {
+            return Err("The database row could not be found.".into());
+        }
+        Ok(())
+    }
+
+    pub fn delete_database_row(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
+        let changed = self.database.connection().execute(
+            "DELETE FROM workspace_database_rows WHERE id = ?1",
+            params![id],
+        )?;
+        if changed == 0 {
+            return Err("The database row could not be found.".into());
+        }
+        Ok(())
+    }
+
+    pub fn list_database_views(
+        &self,
+        database_id: i64,
+    ) -> Result<Vec<WorkspaceDatabaseViewRecord>, Box<dyn std::error::Error>> {
+        let mut statement = self.database.connection().prepare(
+            "SELECT id, database_id, name, view_type, config_json, created_at, updated_at
+             FROM workspace_database_views
+             WHERE database_id = ?1
+             ORDER BY id ASC",
+        )?;
+        let rows = statement.query_map(params![database_id], |row| {
+            Ok(WorkspaceDatabaseViewRecord {
+                id: row.get(0)?,
+                database_id: row.get(1)?,
+                name: row.get(2)?,
+                view_type: row.get(3)?,
+                config_json: row.get(4)?,
+                created_at: row.get(5)?,
+                updated_at: row.get(6)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn create_database_view(
+        &self,
+        database_id: i64,
+        name: &str,
+        view_type: &str,
+        config_json: &str,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        let name = validate_text(name, "View name", 80)?;
+        let view_type = validate_view_type(view_type)?;
+        validate_json_object(config_json, "Database view configuration")?;
+        let changed: bool = self.database.connection().query_row(
+            "SELECT EXISTS(SELECT 1 FROM workspace_databases WHERE id = ?1 AND is_archived = 0)",
+            params![database_id],
+            |row| row.get(0),
+        )?;
+        if !changed {
+            return Err("The database could not be found.".into());
+        }
+        self.database.connection().execute(
+            "INSERT INTO workspace_database_views (database_id, name, view_type, config_json)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![database_id, name, view_type, config_json],
+        )?;
+        Ok(self.database.connection().last_insert_rowid())
+    }
+
+    pub fn save_database_view(
+        &self,
+        id: i64,
+        name: &str,
+        view_type: &str,
+        config_json: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let name = validate_text(name, "View name", 80)?;
+        let view_type = validate_view_type(view_type)?;
+        validate_json_object(config_json, "Database view configuration")?;
+        let changed = self.database.connection().execute(
+            "UPDATE workspace_database_views
+             SET name = ?1, view_type = ?2, config_json = ?3, updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?4",
+            params![name, view_type, config_json, id],
+        )?;
+        if changed == 0 {
+            return Err("The database view could not be found.".into());
+        }
+        Ok(())
+    }
+
+    pub fn delete_database_view(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
+        let changed = self.database.connection().execute(
+            "DELETE FROM workspace_database_views WHERE id = ?1",
+            params![id],
+        )?;
+        if changed == 0 {
+            return Err("The database view could not be found.".into());
+        }
+        Ok(())
+    }
 
     pub fn list_page_revisions(
         &self,
@@ -821,6 +1117,21 @@ fn validate_text_allow_empty(value: &str, label: &str, max_chars: usize) -> Resu
         return Err(format!("{label} must be no longer than {max_chars} characters.").into());
     }
     Ok(value.to_string())
+}
+
+
+fn validate_view_type(value: &str) -> Result<&'static str, Box<dyn std::error::Error>> {
+    match value {
+        "table" => Ok("table"),
+        "board" => Ok("board"),
+        "list" => Ok("list"),
+        "gallery" => Ok("gallery"),
+        "calendar" => Ok("calendar"),
+        "timeline" => Ok("timeline"),
+        "chart" => Ok("chart"),
+        "dashboard" => Ok("dashboard"),
+        _ => Err("The database view type is not supported.".into()),
+    }
 }
 
 fn validate_json_array(value: &str, label: &str) -> Result<(), Box<dyn std::error::Error>> {
