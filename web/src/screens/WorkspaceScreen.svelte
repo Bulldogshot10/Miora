@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import {
-    Archive, CalendarClock, FilePlus2, Heart, Inbox, Search, Save,
+    Archive, CalendarClock, FilePlus2, FolderPlus, Heart, Inbox, Search, Save,
     Trash2, Workflow,
   } from "@lucide/svelte";
   import {
@@ -197,11 +197,11 @@
     }
   }
 
-  async function createPage() {
+  async function createPage(parentId: number | null = null) {
     busy = true;
     error = "";
     try {
-      const id = await createWorkspacePage("Untitled");
+      const id = await createWorkspacePage("Untitled", parentId);
       await refresh();
       await openPage(id);
     } catch (cause) {
@@ -209,6 +209,11 @@
     } finally {
       busy = false;
     }
+  }
+
+  async function createSubPage() {
+    if (selectedId === null) return;
+    await createPage(selectedId);
   }
 
   async function savePage() {
@@ -322,7 +327,7 @@
           {#each visiblePages as page (page.id)}
             <div class:chosen={selectedId === page.id} class="workspace-page-item">
               <button class="workspace-page-open" type="button" onclick={() => openPage(page.id)}>
-                <span class="workspace-page-icon">{page.icon}</span>
+                <span class="workspace-page-icon">{page.parentId ? "↳" : page.icon}</span>
                 <span class="workspace-page-title">{page.title}</span>
               </button>
               <button class="workspace-favorite-button" type="button" onclick={() => toggleFavorite(page)} aria-label={page.isFavorite ? "Remove favorite" : "Add favorite"}>
@@ -361,6 +366,9 @@
         <div class="workspace-editor-toolbar">
           <span class="workspace-editor-location">Workspace <span>/</span> Page</span>
           <div class="workspace-editor-actions">
+            <button type="button" class="workspace-icon-button" onclick={createSubPage} aria-label="Create subpage" title="Create subpage">
+              <FolderPlus size={17} />
+            </button>
             <button type="button" class="workspace-icon-button" onclick={savePage} disabled={busy} aria-label="Save page" title="Save page">
               <Save size={17} />
             </button>
