@@ -1440,3 +1440,26 @@ a:focus-visible {
 .backup-error {
   color: var(--danger, #a93e54);
 }
+
+/* Small labels and saved check-in summary variants. */
+.optional-date-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.optional-date-label span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.checkin-history-summary {
+  background: var(--surface-soft);
+}
+
+.checkin-history-count {
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
