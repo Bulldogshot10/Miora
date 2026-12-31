@@ -130,7 +130,7 @@
   {/if}
 
   {#if active}
-    <div class="workspace-feature-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget && !saving) active = null; }}>
+    <div class="workspace-feature-backdrop" role="presentation">
       <section class="workspace-feature-dialog" role="dialog" aria-modal="true" aria-labelledby="review-dialog-title">
         <header>
           <div>
