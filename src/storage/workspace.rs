@@ -1767,6 +1767,53 @@ mod tests {
 
 
 
+
+    #[test]
+    fn local_canvas_and_calendar_events_persist_and_validate_links() {
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("miora-workspace-canvas-events-{nonce}.sqlite3"));
+        let store = WorkspaceRepository::open(&path, &[0xC9; 32]).unwrap();
+
+        let first = store.create_canvas_node(None, "Idea one", "Research local apps", 30.0, 40.0, "blue").unwrap();
+        let second = store.create_canvas_node(None, "Idea two", "Build the prototype", 380.0, 60.0, "amber").unwrap();
+        let edge = store.create_canvas_edge(first, second, "leads to").unwrap();
+        assert_eq!(store.list_canvas_nodes().unwrap().len(), 2);
+        assert_eq!(store.list_canvas_edges().unwrap().len(), 1);
+        assert_eq!(store.list_canvas_edges().unwrap()[0].id, edge);
+        store.save_canvas_node(first, "Updated idea", "Research offline apps", 80.0, 90.0, "green").unwrap();
+        assert_eq!(store.list_canvas_nodes().unwrap()[0].title, "Updated idea");
+        store.delete_canvas_node(first).unwrap();
+        assert!(store.list_canvas_edges().unwrap().is_empty());
+
+        let event_id = store.create_event(
+            "Planning session",
+            "Local superapp architecture",
+            "2099-12-31T10:00:00Z",
+            Some("2099-12-31T11:00:00Z"),
+            "violet",
+        ).unwrap();
+        let events = store.list_events(None, None).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].id, event_id);
+        assert!(store.create_event(
+            "Invalid",
+            "",
+            "2099-12-31T11:00:00Z",
+            Some("2099-12-31T10:00:00Z"),
+            "default",
+        ).is_err());
+        store.delete_event(event_id).unwrap();
+        assert!(store.list_events(None, None).unwrap().is_empty());
+
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+        for suffix in ["-wal", "-shm"] {
+            let mut sidecar = path.as_os_str().to_os_string();
+            sidecar.push(suffix);
+            let _ = std::fs::remove_file(std::path::PathBuf::from(sidecar));
+        }
+    }
+
     #[test]
     fn local_forms_keep_submissions_and_templates_in_sqlcipher() {
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
@@ -1792,11 +1839,7 @@ mod tests {
         let template_id = store.create_template(
             "Meeting notes",
             "A simple meeting page",
-            r#"{"title":"Meeting notes","body":"# Agenda
-
-## Notes
-
-## Actions"}"#,
+            r##"{"title":"Meeting notes","body":"# Agenda\\n\\n## Notes\\n\\n## Actions"}"##,
         ).unwrap();
         assert_eq!(store.list_templates().unwrap().len(), 1);
         store.delete_template(template_id).unwrap();
