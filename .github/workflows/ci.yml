@@ -597,7 +597,7 @@ jobs:
               cmp web/android-gradle-locks/external/tauri-android/gradle.lockfile "$tauri_android_dir/gradle.lockfile"
             fi
             if [ -f web/android-gradle-locks/external/tauri-plugin-notification/gradle.lockfile ]; then
-              notification_android_dir="$(node web/scripts/tauri-android-project-dir.mjs" tauri-plugin-notification)"
+              notification_android_dir="$(node web/scripts/tauri-android-project-dir.mjs tauri-plugin-notification)"
               cmp web/android-gradle-locks/external/tauri-plugin-notification/gradle.lockfile "$notification_android_dir/gradle.lockfile"
             fi
           fi
