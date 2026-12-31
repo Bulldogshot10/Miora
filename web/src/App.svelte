@@ -18,6 +18,7 @@
     saveDailyCheckin,
   } from "$lib/api";
   import { EMPTY_SNAPSHOT, type DashboardSnapshot, type DailyCheckinInput, type Tab } from "$lib/types";
+  import { resyncWorkspaceSchedules } from "$lib/local-notifications";
 
   let activeTab: Tab = "home";
   let activeModule: "cycle" | "workspace" = "cycle";
@@ -30,6 +31,9 @@
 
   onMount(() => {
     void refresh();
+    void resyncWorkspaceSchedules().catch(cause => {
+      console.error("Could not restore Miora workspace notifications:", cause);
+    });
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
   });
