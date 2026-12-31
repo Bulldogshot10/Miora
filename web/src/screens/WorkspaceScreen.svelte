@@ -299,7 +299,7 @@
         <h1>Workspace</h1>
       </div>
       {#if activeSection === "pages"}
-        <button class="workspace-icon-button" type="button" onclick={createPage} disabled={busy} aria-label="Create page" title="Create page">
+        <button class="workspace-icon-button" type="button" onclick={() => void createPage()} disabled={busy} aria-label="Create page" title="Create page">
           <FilePlus2 size={19} />
         </button>
       {/if}
@@ -388,7 +388,7 @@
           <p class="workspace-eyebrow">YOUR PRIVATE SPACE</p>
           <h2>A place for everything.</h2>
           <p>Create notes, manage reminders, and build local automations. Everything stays on this device.</p>
-          <button class="workspace-primary-button" type="button" onclick={createPage} disabled={busy}>
+          <button class="workspace-primary-button" type="button" onclick={() => void createPage()} disabled={busy}>
             <FilePlus2 size={17} />
             Create your first page
           </button>
