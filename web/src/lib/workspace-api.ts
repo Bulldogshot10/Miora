@@ -73,7 +73,42 @@ export async function saveWorkspacePage(
   const pages = readBrowserPages();
   const index = pages.findIndex(page => page.id === id);
   if (index < 0) throw new Error("The page could not be found.");
-  pages[index] = { ...pages[index], title, icon, bodyJson, propertiesJson, updatedAt: new Date().toISOString() };
+  const previous = pages[index];
+  if (
+    previous.title !== title ||
+    previous.bodyJson !== bodyJson ||
+    previous.propertiesJson !== propertiesJson
+  ) {
+    const revisionKey = "miora.workspace.revisions.v1";
+    let revisions: Array<{
+      id: number; pageId: number; title: string; bodyJson: string;
+      propertiesJson: string; createdAt: string;
+    }> = [];
+    try {
+      const parsed: unknown = JSON.parse(localStorage.getItem(revisionKey) || "[]");
+      if (Array.isArray(parsed)) revisions = parsed as typeof revisions;
+    } catch {
+      revisions = [];
+    }
+    revisions.push({
+      id: Date.now(),
+      pageId: id,
+      title: previous.title,
+      bodyJson: previous.bodyJson,
+      propertiesJson: previous.propertiesJson,
+      createdAt: new Date().toISOString(),
+    });
+    const pageRevisions = revisions.filter(item => item.pageId === id);
+    const keep = new Set(
+      pageRevisions
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 50)
+        .map(item => item.id),
+    );
+    revisions = revisions.filter(item => item.pageId !== id || keep.has(item.id));
+    localStorage.setItem(revisionKey, JSON.stringify(revisions));
+  }
+  pages[index] = { ...previous, title, icon, bodyJson, propertiesJson, updatedAt: new Date().toISOString() };
   writeBrowserPages(pages);
 }
 
