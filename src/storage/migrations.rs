@@ -96,7 +96,7 @@ pub fn migrate(connection: &Connection) -> Result<()> {
 
     if version < 3 {
         connection.execute_batch(
-            "
+            r#"
             BEGIN IMMEDIATE;
 
             CREATE TABLE workspace_pages (
@@ -207,6 +207,8 @@ pub fn migrate(connection: &Connection) -> Result<()> {
                 due_at          TEXT NOT NULL,
                 completed_at    TEXT,
                 notified_at     TEXT,
+                notification_id INTEGER,
+                repeat_rule_json TEXT NOT NULL DEFAULT '{}',
                 created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
@@ -225,6 +227,9 @@ pub fn migrate(connection: &Connection) -> Result<()> {
                 enabled         INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
                 trigger_json    TEXT NOT NULL DEFAULT '{}',
                 actions_json    TEXT NOT NULL DEFAULT '[]',
+                notification_id INTEGER,
+                last_run_at     TEXT,
+                next_run_at     TEXT,
                 created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
@@ -292,7 +297,7 @@ pub fn migrate(connection: &Connection) -> Result<()> {
 
             PRAGMA user_version = 3;
             COMMIT;
-            ",
+            "#,
         )?;
     }
 
