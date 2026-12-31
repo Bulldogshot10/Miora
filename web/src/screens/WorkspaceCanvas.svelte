@@ -216,6 +216,8 @@
     <div class="workspace-canvas-board-wrap">
       <div
         class="workspace-canvas-board"
+        role="region"
+        aria-label="Canvas board. Drop cards here to move them."
         bind:this={boardElement}
         ondragover={allowDrop}
         ondrop={dropNode}
