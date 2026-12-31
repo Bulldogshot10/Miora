@@ -2652,4 +2652,78 @@ mod tests {
             let _ = std::fs::remove_file(std::path::PathBuf::from(sidecar));
         }
     }
+    #[test]
+    fn workspace_json_validation_checks_syntax_and_top_level_type() {
+        assert!(validate_json_object(r#"{"title":"valid"}"#, "Page properties").is_ok());
+        assert!(validate_json_array(r#"[{"type":"notify"}]"#, "Automation actions").is_ok());
+
+        assert!(validate_json_object(r#"{invalid}"#, "Page properties").is_err());
+        assert!(validate_json_object(r#"[1,2,3]"#, "Page properties").is_err());
+        assert!(validate_json_array(r#"[{"type":]"#, "Automation actions").is_err());
+        assert!(validate_json_array(r#"{"type":"notify"}"#, "Automation actions").is_err());
+    }
+
+    #[test]
+    fn event_end_and_range_order_use_instants_not_timezone_string_order() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("miora-workspace-event-time-{nonce}.sqlite3"));
+        let store = WorkspaceRepository::open(&path, &[0xC7; 32]).unwrap();
+
+        let event_id = store
+            .create_event(
+                "Offset event",
+                "",
+                "2099-12-31T09:00:00+02:00",
+                Some("2099-12-31T08:00:00Z"),
+                "default",
+            )
+            .unwrap();
+        store
+            .create_event(
+                "Earlier event",
+                "",
+                "2099-12-31T06:30:00Z",
+                None,
+                "default",
+            )
+            .unwrap();
+
+        let events = store
+            .list_events(
+                Some("2099-12-31T06:00:00Z"),
+                Some("2099-12-31T09:00:00Z"),
+            )
+            .unwrap();
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0].title, "Earlier event");
+        assert_eq!(events[1].id, event_id);
+
+        let actual_start = events[1].starts_at.parse::<jiff::Timestamp>().unwrap();
+        let actual_end = events[1]
+            .ends_at
+            .as_deref()
+            .unwrap()
+            .parse::<jiff::Timestamp>()
+            .unwrap();
+        assert_eq!(
+            actual_start,
+            "2099-12-31T07:00:00Z".parse::<jiff::Timestamp>().unwrap()
+        );
+        assert_eq!(
+            actual_end,
+            "2099-12-31T08:00:00Z".parse::<jiff::Timestamp>().unwrap()
+        );
+
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+        for suffix in ["-wal", "-shm"] {
+            let mut sidecar = path.as_os_str().to_os_string();
+            sidecar.push(suffix);
+            let _ = std::fs::remove_file(std::path::PathBuf::from(sidecar));
+        }
+    }
+
 }
