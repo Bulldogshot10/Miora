@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import {
   cancel,
   createChannel,
@@ -9,6 +10,12 @@ import {
   sendNotification,
   Visibility,
 } from "@tauri-apps/plugin-notification";
+import {
+  listWorkspaceAutomations,
+  listWorkspaceReminders,
+  setWorkspaceAutomationNotification,
+  setWorkspaceReminderNotificationId,
+} from "$lib/workspace-tools-api";
 
 export type RepeatFrequency = "none" | "daily" | "weekly" | "monthly";
 
@@ -85,8 +92,11 @@ export async function ensureNotificationPermission(): Promise<boolean> {
 function makeSchedule(dueAt: string, repeat: RepeatFrequency) {
   const date = new Date(dueAt);
   if (!Number.isFinite(date.getTime())) throw new Error("The scheduled date is invalid.");
-  if (date.getTime() <= Date.now()) throw new Error("The scheduled time must be in the future.");
 
+  if (repeat === "none") {
+    if (date.getTime() <= Date.now()) throw new Error("The scheduled time must be in the future.");
+    return Schedule.at(date, false, true);
+  }
   if (repeat === "daily") {
     return Schedule.interval({ hour: date.getHours(), minute: date.getMinutes() }, true);
   }
@@ -121,16 +131,100 @@ export async function scheduleWorkspaceNotification(
     : automationNotificationId(item.id);
 
   await cancel([id]).catch(() => undefined);
-  sendNotification({
-    id,
-    title: item.title,
-    body: item.body,
-    schedule: makeSchedule(item.dueAt, item.repeat),
-    channelId: CHANNEL_ID,
-    autoCancel: true,
-    group: "miora-workspace",
+
+  // The single-notification "show" command schedules an AlarmManager entry but
+  // does not persist it in the Android plugin's notification store. "batch"
+  // does both, allowing pending() and BOOT_COMPLETED restoration to work.
+  await invoke("plugin:notification|batch", {
+    notifications: [{
+      id,
+      title: item.title,
+      body: item.body,
+      schedule: makeSchedule(item.dueAt, item.repeat),
+      channelId: CHANNEL_ID,
+      autoCancel: true,
+      group: "miora-workspace",
+    }],
   });
+
+  const scheduled = await pending();
+  if (!scheduled.some(notification => notification.id === id)) {
+    throw new Error("Android did not retain the scheduled notification.");
+  }
   return id;
+}
+
+function parseRepeatFrequency(json: string): RepeatFrequency {
+  try {
+    const value = JSON.parse(json) as { frequency?: RepeatFrequency };
+    return value.frequency || "none";
+  } catch {
+    return "none";
+  }
+}
+
+/**
+ * Restore scheduled notifications at app startup. This also migrates schedules
+ * created by older builds that used the non-persistent single-notification API.
+ */
+export async function resyncWorkspaceSchedules(): Promise<void> {
+  if (!supportsScheduledNotifications() || !(await isNotificationPermissionGranted())) return;
+
+  const [reminders, automations] = await Promise.all([
+    listWorkspaceReminders(false),
+    listWorkspaceAutomations(),
+  ]);
+  const pendingIds = await pendingWorkspaceNotificationIds();
+
+  for (const reminder of reminders) {
+    if (reminder.completedAt) continue;
+    const repeat = parseRepeatFrequency(reminder.repeatRuleJson);
+    if (repeat === "none" && new Date(reminder.dueAt).getTime() <= Date.now()) continue;
+
+    const expectedId = reminderNotificationId(reminder.id);
+    if (pendingIds.has(expectedId)) continue;
+
+    const id = await scheduleWorkspaceNotification("reminder", {
+      id: reminder.id,
+      title: "Miora reminder: " + reminder.title,
+      body: reminder.body || "Your reminder is due.",
+      dueAt: reminder.dueAt,
+      repeat,
+    });
+    if (id !== null) {
+      await setWorkspaceReminderNotificationId(reminder.id, id);
+      pendingIds.add(id);
+    }
+  }
+
+  for (const automation of automations) {
+    if (!automation.enabled) continue;
+    const expectedId = automationNotificationId(automation.id);
+    if (pendingIds.has(expectedId)) continue;
+
+    try {
+      const trigger = JSON.parse(automation.triggerJson) as { at?: string; repeat?: RepeatFrequency };
+      const repeat = trigger.repeat || "none";
+      const actions = JSON.parse(automation.actionsJson) as Array<{ type?: string; title?: string; body?: string }>;
+      const notify = actions.find(action => action.type === "notify");
+      if (!trigger.at || !notify) continue;
+      if (repeat === "none" && new Date(trigger.at).getTime() <= Date.now()) continue;
+
+      const id = await scheduleWorkspaceNotification("automation", {
+        id: automation.id,
+        title: notify.title || automation.name,
+        body: notify.body || "A scheduled Miora automation ran.",
+        dueAt: trigger.at,
+        repeat,
+      });
+      if (id !== null) {
+        await setWorkspaceAutomationNotification(automation.id, id, trigger.at);
+        pendingIds.add(id);
+      }
+    } catch (cause) {
+      console.error("Could not restore Miora automation notification:", cause);
+    }
+  }
 }
 
 export async function cancelWorkspaceNotification(id: number | null | undefined): Promise<void> {
