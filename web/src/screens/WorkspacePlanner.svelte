@@ -33,6 +33,7 @@
   } from "$lib/workspace-tools-api";
   import {
     reminderNotificationId,
+    automationNotificationId,
     cancelWorkspaceNotification,
     ensureNotificationPermission,
     isNotificationPermissionGranted,
