@@ -190,3 +190,15 @@ Miora core and its manifests no longer depend directly on `chrono`. The current 
 ## License
 
 MIT
+
+
+## Local Workspace (Superapp)
+
+Miora now includes a local Workspace module alongside Cycle. The Workspace is designed to run entirely on the device: its native storage uses the same SQLCipher-encrypted SQLite database protected by Android Keystore, and it does not require Cloudflare, D1, an account, or an internet connection.
+
+The first local slice includes page creation, editing, search, favorites, archive/delete, and revision snapshots. The storage schema is being expanded for the Pairspace feature set: Markdown notes and Vault metadata, comments, databases and views, Canvas, events, reminders, automations, forms, templates, attachments, and activity history.
+
+The Pairspace feature set is being migrated into this local architecture rather than embedding its Cloudflare Worker. Realtime multi-device collaboration, remote publishing, webhooks, and third-party network integrations are being redesigned as local workflows or omitted from the offline build. Local AI will use an on-device model runtime; the Workspace will not send prompts or notes to a remote provider.
+
+The cycle tracker remains isolated from Workspace content. Cycle records are not indexed into Workspace search or AI context. The existing Android release network-permission policy remains unchanged.
+
