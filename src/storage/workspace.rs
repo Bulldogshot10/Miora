@@ -154,7 +154,7 @@ impl WorkspaceRepository {
             "UPDATE workspace_pages
              SET is_favorite = ?1, updated_at = CURRENT_TIMESTAMP
              WHERE id = ?2 AND is_archived = 0",
-            params![i64::from(favorite), id],
+            params![if favorite { 1_i64 } else { 0_i64 }, id],
         )?;
         if changed == 0 {
             return Err("The page could not be found.".into());
