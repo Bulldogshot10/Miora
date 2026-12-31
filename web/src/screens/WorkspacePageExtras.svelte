@@ -22,6 +22,7 @@
   let error = "";
   let message = "";
   let refreshSequence = 0;
+  let lastRequestedPageId: number | null = null;
 
   $: if (pageId) void refresh();
 
@@ -35,6 +36,13 @@
   async function refresh() {
     const requestId = ++refreshSequence;
     const requestedPageId = pageId;
+    if (lastRequestedPageId !== requestedPageId) {
+      lastRequestedPageId = requestedPageId;
+      draft = "";
+      message = "";
+      comments = [];
+      revisions = [];
+    }
     loading = true;
     error = "";
 
