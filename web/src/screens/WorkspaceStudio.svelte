@@ -19,7 +19,7 @@
   import { createWorkspacePage, saveWorkspacePage } from "$lib/workspace-api";
 
   export let section: "forms" | "templates";
-  export let onOpenPage: (id: number) => void;
+  export let onOpenPage: (id: number) => void | Promise<void>;
 
   type FormFieldType = "text" | "number" | "date" | "checkbox" | "select";
   type FormField = { id: string; label: string; type: FormFieldType; required: boolean; options?: string[] };
@@ -256,7 +256,7 @@
         JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: data.body ? [{ type: "text", text: data.body }] : [] }] }),
         JSON.stringify(data.properties || {}),
       );
-      onOpenPage(id);
+      await onOpenPage(id);
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
     } finally {
