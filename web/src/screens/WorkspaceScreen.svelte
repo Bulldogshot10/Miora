@@ -16,6 +16,7 @@
     type WorkspacePage,
   } from "$lib/workspace-api";
   import WorkspacePlanner from "./WorkspacePlanner.svelte";
+  import { markdownToTiptapDocument, tiptapDocumentToMarkdown } from "$lib/workspace-markdown";
 
   type Section = "pages" | "reminders" | "automations" | "inbox";
 
@@ -28,6 +29,9 @@
   let message = "";
   let error = "";
   let activeSection: Section = "pages";
+  let tagsText = "";
+  let aliasesText = "";
+  let importInput: HTMLInputElement;
 
   $: visiblePages = pages;
   $: searchLabel = search.trim() ? "Search results" : "Your pages";
@@ -38,29 +42,116 @@
 
   function documentToText(value: string): string {
     try {
-      const document = JSON.parse(value) as { content?: Array<{type?: string; attrs?: {level?: number}; content?: Array<{text?: string}>}> };
-      return (document.content || []).map(block => {
-        const text = (block.content || []).map(node => node.text || "").join("");
-        if (block.type === "heading") return "#".repeat(Math.max(1, Math.min(6, block.attrs?.level || 1))) + " " + text;
-        return text;
-      }).join("\n\n");
+      return tiptapDocumentToMarkdown(JSON.parse(value));
     } catch {
       return "";
     }
   }
 
   function textToDocument(value: string): string {
-    const paragraphs = value.split(/\n{2,}/).map(part => {
-      const heading = part.match(/^(#{1,6})\s+(.+)$/);
-      if (heading) {
-        return { type: "heading", attrs: { level: heading[1].length }, content: [{ type: "text", text: heading[2] }] };
-      }
-      return part
-        ? { type: "paragraph", content: [{ type: "text", text: part.replace(/\n/g, " ") }] }
-        : { type: "paragraph" };
-    });
-    return JSON.stringify({ type: "doc", content: paragraphs.length ? paragraphs : [{ type: "paragraph" }] });
+    return JSON.stringify(markdownToTiptapDocument(value));
   }
+
+  function parseList(value: string): string[] {
+    return [...new Set(value.split(",").map(part => part.trim()).filter(Boolean))];
+  }
+
+  function readPageProperties(value: string): { tags: string[]; aliases: string[] } {
+    try {
+      const parsed = JSON.parse(value) as { tags?: unknown; aliases?: unknown };
+      return {
+        tags: Array.isArray(parsed.tags) ? parsed.tags.filter((item): item is string => typeof item === "string") : [],
+        aliases: Array.isArray(parsed.aliases) ? parsed.aliases.filter((item): item is string => typeof item === "string") : [],
+      };
+    } catch {
+      return { tags: [], aliases: [] };
+    }
+  }
+
+  function appendMarkdown(prefix: string, suffix = "") {
+    const content = prefix + suffix;
+    bodyText = bodyText ? bodyText.replace(/\\s*$/, "") + "\\n\\n" + content : content;
+  }
+
+  function exportMarkdown() {
+    if (selectedId === null) return;
+    const properties = {
+      tags: parseList(tagsText),
+      aliases: parseList(aliasesText),
+    };
+    const frontmatter = [
+      "---",
+      "title: " + JSON.stringify(title.trim() || "Untitled"),
+      "tags: [" + properties.tags.map(value => JSON.stringify(value)).join(", ") + "]",
+      "aliases: [" + properties.aliases.map(value => JSON.stringify(value)).join(", ") + "]",
+      "---",
+      "",
+    ].join("\\n");
+    const blob = new Blob([frontmatter, bodyText, "\\n"], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = (title.trim() || "untitled").replace(/[^a-z0-9-_ ]/gi, "").trim().replace(/\\s+/g, "-") + ".md";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function importMarkdown(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const markdown = await file.text();
+      const match = markdown.match(/^---\\s*\\n([\\s\\S]*?)\\n---\\s*\\n?/);
+      let body = markdown;
+      if (match) {
+        body = markdown.slice(match[0].length);
+        const titleMatch = match[1].match(/^title:\\s*(.+)$/m);
+        const tagsMatch = match[1].match(/^tags:\\s*\\[(.*?)\\]\\s*$/m);
+        const aliasesMatch = match[1].match(/^aliases:\\s*\\[(.*?)\\]\\s*$/m);
+        if (titleMatch) {
+          try { title = String(JSON.parse(titleMatch[1])); } catch { title = titleMatch[1].trim(); }
+        } else if (!title.trim()) {
+          title = file.name.replace(/\\.md$/i, "");
+        }
+        const parseYamlList = (value: string | undefined) => {
+          if (!value) return [];
+          try { return JSON.parse("[" + value + "]") as string[]; }
+          catch { return value.split(",").map(item => item.trim().replace(/^["']|["']$/g, "")).filter(Boolean); }
+        };
+        tagsText = parseYamlList(tagsMatch?.[1]).join(", ");
+        aliasesText = parseYamlList(aliasesMatch?.[1]).join(", ");
+      } else if (!title.trim()) {
+        title = file.name.replace(/\\.md$/i, "");
+      }
+      bodyText = body;
+      message = "Markdown imported. Save the page to keep the changes.";
+      error = "";
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      input.value = "";
+    }
+  }
+
+  async function createDailyNote() {
+    const now = new Date();
+    const date = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, "0"),
+      String(now.getDate()).padStart(2, "0"),
+    ].join("-");
+    const existing = pages.find(page => page.title === date);
+    if (existing) {
+      await openPage(existing.id);
+      return;
+    }
+    const id = await createWorkspacePage(date);
+    await refresh();
+    await openPage(id);
+    bodyText = "# " + date + "\\n\\n";
+  }
+
 
   async function refresh() {
     error = "";
@@ -97,6 +188,9 @@
       selectedId = page.id;
       title = page.title;
       bodyText = documentToText(page.bodyJson);
+      const properties = readPageProperties(page.propertiesJson);
+      tagsText = properties.tags.join(", ");
+      aliasesText = properties.aliases.join(", ");
       message = "";
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
@@ -123,7 +217,11 @@
     error = "";
     message = "";
     try {
-      await saveWorkspacePage(selectedId, title.trim() || "Untitled", "📄", textToDocument(bodyText));
+      const propertiesJson = JSON.stringify({
+        tags: parseList(tagsText),
+        aliases: parseList(aliasesText),
+      });
+      await saveWorkspacePage(selectedId, title.trim() || "Untitled", "📄", textToDocument(bodyText), propertiesJson);
       await refresh();
       message = "Saved locally";
     } catch (cause) {
@@ -150,6 +248,8 @@
       selectedId = null;
       title = "";
       bodyText = "";
+      tagsText = "";
+      aliasesText = "";
       await refresh();
       message = "Page archived";
     } catch (cause) {
@@ -165,6 +265,8 @@
       selectedId = null;
       title = "";
       bodyText = "";
+      tagsText = "";
+      aliasesText = "";
       await refresh();
       message = "Page deleted";
     } catch (cause) {
@@ -273,7 +375,38 @@
         <div class="workspace-document">
           <div class="workspace-document-icon">📄</div>
           <input class="workspace-title-input" bind:value={title} aria-label="Page title" placeholder="Untitled" />
-          <textarea class="workspace-body-input" bind:value={bodyText} rows="18" placeholder="Start writing...&#10;&#10;Use blank lines to start a new paragraph. Start a line with # for a heading."></textarea>
+
+          <div class="workspace-markdown-properties">
+            <label>
+              <span>Tags</span>
+              <input bind:value={tagsText} placeholder="work, research, ideas" aria-label="Page tags" />
+            </label>
+            <label>
+              <span>Aliases</span>
+              <input bind:value={aliasesText} placeholder="Alternative page names" aria-label="Page aliases" />
+            </label>
+          </div>
+
+          <div class="workspace-markdown-toolbar" aria-label="Markdown shortcuts">
+            <button type="button" onclick={() => appendMarkdown("# ")}>H1</button>
+            <button type="button" onclick={() => appendMarkdown("## ")}>H2</button>
+            <button type="button" onclick={() => appendMarkdown("**bold**")}>Bold</button>
+            <button type="button" onclick={() => appendMarkdown("*italic*")}>Italic</button>
+            <button type="button" onclick={() => appendMarkdown("- [ ] ")}>Task</button>
+            <button type="button" onclick={() => appendMarkdown("> ")}>Quote</button>
+            <button type="button" onclick={() => appendMarkdown("```\\n", "\\n```")}>Code</button>
+            <button type="button" onclick={() => appendMarkdown("[link](https://example.com)")}>Link</button>
+            <button type="button" onclick={() => appendMarkdown("| Column 1 | Column 2 |\\n| --- | --- |\\n| Value | Value |")}>Table</button>
+          </div>
+
+          <div class="workspace-document-actions">
+            <button class="workspace-secondary-button" type="button" onclick={createDailyNote}>Daily note</button>
+            <button class="workspace-secondary-button" type="button" onclick={() => importInput?.click()}>Import .md</button>
+            <button class="workspace-secondary-button" type="button" onclick={exportMarkdown}>Export .md</button>
+            <input bind:this={importInput} type="file" accept=".md,text/markdown,text/plain" hidden onchange={importMarkdown} />
+          </div>
+
+          <textarea class="workspace-body-input" bind:value={bodyText} rows="18" spellcheck placeholder="Write in Markdown...\n\n# Heading\n\nUse **bold**, *italic*, - [ ] tasks, links, tables, callouts and code fences."></textarea>
           <div class="workspace-document-footer">
             <span>{bodyText.length.toLocaleString()} characters</span>
             <button class="workspace-primary-button" type="button" onclick={savePage} disabled={busy}>
