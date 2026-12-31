@@ -188,25 +188,36 @@
   }
 
   function buildSchema(): string {
+    for (const property of properties) {
+      if (!property.id.trim() || !property.name.trim()) {
+        throw new Error("Every property needs an ID and a name.");
+      }
+      if (property.type === "select" && !(property.options || []).some(option => option.trim())) {
+        throw new Error(property.name + " needs at least one select option.");
+      }
+    }
     return JSON.stringify({ properties });
   }
 
-  async function saveSchema() {
-    if (!selectedDatabase) return;
+  async function saveSchema(): Promise<boolean> {
+    if (!selectedDatabase) return false;
     busy = true;
     error = "";
     try {
+      const schemaJson = buildSchema();
       await saveWorkspaceDatabase(
         selectedDatabase.id,
         selectedDatabase.title,
         selectedDatabase.description,
-        buildSchema(),
+        schemaJson,
       );
-      selectedDatabase = { ...selectedDatabase, schemaJson: buildSchema() };
+      selectedDatabase = { ...selectedDatabase, schemaJson };
       message = "Database properties saved locally.";
       await refreshDatabases();
+      return true;
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
+      return false;
     } finally {
       busy = false;
     }
@@ -220,6 +231,7 @@
       error = "A property with that name already exists.";
       return;
     }
+    const previousProperties = properties;
     properties = [...properties, {
       id,
       name,
@@ -227,20 +239,20 @@
       ...(newPropertyType === "select" ? { options: ["Option 1", "Option 2"] } : {}),
       ...(newPropertyType === "formula" ? { formula: "1 + 1" } : {}),
     }];
-    newPropertyName = "";
-    await saveSchema();
+    if (await saveSchema()) {
+      newPropertyName = "";
+    } else {
+      properties = previousProperties;
+    }
   }
 
   async function removeProperty(propertyId: string) {
     if (!selectedDatabase) return;
+    const previousProperties = properties;
     properties = properties.filter(property => property.id !== propertyId);
-    for (const row of rows) {
-      const values = parseValues(row.valuesJson);
-      delete values[propertyId];
-      await saveWorkspaceDatabaseRow(row.id, JSON.stringify(values));
-    }
-    await refreshSelectedDatabase();
-    await saveSchema();
+    // Keep row values for removed properties as dormant data. This avoids
+    // partially deleting user values if a row write fails mid-operation.
+    if (!(await saveSchema())) properties = previousProperties;
   }
 
   async function addRow() {
