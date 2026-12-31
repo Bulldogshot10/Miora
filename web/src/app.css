@@ -5028,3 +5028,26 @@ a:focus-visible {
     animation: none;
   }
 }
+
+
+/* Final mobile layout correction.
+   The later visual-refresh rules redefine the desktop home grid after the
+   original responsive block, so re-assert the mobile track layout last. */
+@media (max-width: 760px) {
+  .home-layout {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .home-side {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    align-content: start;
+  }
+
+  .cycle-card,
+  .home-side,
+  .action-card {
+    min-width: 0;
+  }
+}
