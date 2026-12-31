@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import {
     AlarmClock,
     Bell,
@@ -34,8 +33,10 @@
   } from "$lib/workspace-tools-api";
   import {
     automationNotificationId,
+    reminderNotificationId,
     cancelWorkspaceNotification,
     ensureNotificationPermission,
+    isNotificationPermissionGranted,
     pendingWorkspaceNotificationIds,
     scheduleWorkspaceNotification,
     showWorkspaceNotification,
@@ -64,9 +65,7 @@
   let automationDateTime = defaultDateTime();
   let automationRepeat: RepeatFrequency = "none";
 
-  onMount(() => {
-    void refresh();
-  });
+  $: if (section) void refresh();
 
   function defaultDateTime(): string {
     const date = new Date(Date.now() + 60 * 60 * 1000);
@@ -118,12 +117,12 @@
   }
 
   async function resyncReminderSchedules() {
-    if (!supportsScheduledNotifications()) return;
+    if (!supportsScheduledNotifications() || !(await isNotificationPermissionGranted())) return;
     const pending = await pendingWorkspaceNotificationIds();
     for (const reminder of reminders) {
       if (reminder.completedAt || new Date(reminder.dueAt).getTime() <= Date.now()) continue;
       const frequency = parseFrequency(reminder.repeatRuleJson);
-      const expectedId = (await import("$lib/local-notifications")).reminderNotificationId(reminder.id);
+      const expectedId = reminderNotificationId(reminder.id);
       if (!pending.has(expectedId)) {
         const notificationId = await scheduleWorkspaceNotification("reminder", {
           id: reminder.id,
@@ -140,7 +139,7 @@
   }
 
   async function resyncAutomationSchedules() {
-    if (!supportsScheduledNotifications()) return;
+    if (!supportsScheduledNotifications() || !(await isNotificationPermissionGranted())) return;
     const pending = await pendingWorkspaceNotificationIds();
     for (const automation of automations) {
       if (!automation.enabled || !automation.notificationId || pending.has(automation.notificationId)) continue;
@@ -343,6 +342,7 @@
     try {
       const granted = await ensureNotificationPermission();
       message = granted ? "Notifications are enabled." : "Notification permission was not granted.";
+      if (granted) await refresh();
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
     }
