@@ -644,6 +644,72 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
+    fn local_reminders_automations_and_inbox_persist_in_encrypted_database() {
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("miora-workspace-tools-{nonce}.sqlite3"));
+        let store = WorkspaceRepository::open(&path, &[0xB6; 32]).unwrap();
+
+        let reminder_id = store.create_reminder(
+            "Water the plants",
+            "Check the balcony pots",
+            "2099-12-31T09:30:00Z",
+            r#"{"frequency":"weekly"}"#,
+        ).unwrap();
+        store.set_reminder_notification_id(reminder_id, Some(1_000_000_123)).unwrap();
+        let reminders = store.list_reminders(false).unwrap();
+        assert_eq!(reminders.len(), 1);
+        assert_eq!(reminders[0].title, "Water the plants");
+        assert_eq!(reminders[0].notification_id, Some(1_000_000_123));
+        assert!(reminders[0].repeat_rule_json.contains("weekly"));
+
+        let completed_notification = store.complete_reminder(reminder_id).unwrap();
+        assert_eq!(completed_notification, Some(1_000_000_123));
+        assert!(store.list_reminders(false).unwrap().is_empty());
+        assert_eq!(store.list_reminders(true).unwrap().len(), 1);
+
+        let automation_id = store.create_automation(
+            "Weekly review",
+            true,
+            r#"{"kind":"schedule","at":"2099-12-31T10:00:00Z","repeat":"weekly"}"#,
+            r#"[{"type":"notify","title":"Weekly review","body":"Review your notes"}]"#,
+        ).unwrap();
+        store.set_automation_notification_id(
+            automation_id,
+            Some(1_500_000_456),
+            Some("2099-12-31T10:00:00Z"),
+        ).unwrap();
+        store.record_automation_run(
+            automation_id,
+            "completed",
+            r#"[{"type":"notify","status":"sent"}]"#,
+        ).unwrap();
+        let automations = store.list_automations().unwrap();
+        assert_eq!(automations.len(), 1);
+        assert!(automations[0].enabled);
+        assert_eq!(automations[0].notification_id, Some(1_500_000_456));
+        assert!(automations[0].last_run_at.is_some());
+
+        let notification_id = store.add_notification("Weekly review", "Review your notes").unwrap();
+        let notifications = store.list_notifications().unwrap();
+        assert_eq!(notifications.len(), 1);
+        assert_eq!(notifications[0].id, notification_id);
+        assert!(!notifications[0].is_read);
+        store.mark_notification_read(notification_id, true).unwrap();
+        assert!(store.list_notifications().unwrap()[0].is_read);
+
+        assert_eq!(store.delete_automation(automation_id).unwrap(), Some(1_500_000_456));
+        assert_eq!(store.delete_reminder(reminder_id).unwrap(), Some(1_000_000_123));
+
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+        for suffix in ["-wal", "-shm"] {
+            let mut sidecar = path.as_os_str().to_os_string();
+            sidecar.push(suffix);
+            let _ = std::fs::remove_file(std::path::PathBuf::from(sidecar));
+        }
+    }
+
+    #[test]
     fn local_pages_round_trip_and_keep_revision_history_in_encrypted_database() {
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let path = std::env::temp_dir().join(format!("miora-workspace-{nonce}.sqlite3"));
