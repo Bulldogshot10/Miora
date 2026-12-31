@@ -141,7 +141,9 @@
     if (!supportsScheduledNotifications() || !(await isNotificationPermissionGranted())) return;
     const pending = await pendingWorkspaceNotificationIds();
     for (const automation of automations) {
-      if (!automation.enabled || !automation.notificationId || pending.has(automation.notificationId)) continue;
+      if (!automation.enabled) continue;
+      const expectedId = automationNotificationId(automation.id);
+      if (pending.has(expectedId)) continue;
       try {
         const trigger = JSON.parse(automation.triggerJson) as { at?: string; repeat?: RepeatFrequency };
         const actions = JSON.parse(automation.actionsJson) as Array<{ type?: string; title?: string; body?: string }>;
@@ -154,7 +156,9 @@
           dueAt: trigger.at,
           repeat: trigger.repeat || "none",
         });
-        if (id !== null) await setWorkspaceAutomationNotification(automation.id, id, trigger.at);
+        if (id !== null && id !== automation.notificationId) {
+          await setWorkspaceAutomationNotification(automation.id, id, trigger.at);
+        }
       } catch {
         // Keep malformed legacy rules visible so they can be edited or deleted.
       }
