@@ -207,6 +207,7 @@
         />
       {/if}
     {/if}
+    {/if}
 
     {#if statusMessage}
       <p class="status-message" role="status">{statusMessage}</p>
