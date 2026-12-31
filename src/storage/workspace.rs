@@ -217,6 +217,31 @@ impl WorkspaceRepository {
 
 
 
+
+#[derive(Debug, Clone)]
+pub struct WorkspaceCanvasNodeRecord {
+    pub id: i64,
+    pub page_id: Option<i64>,
+    pub title: String,
+    pub body: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub color: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct WorkspaceCanvasEdgeRecord {
+    pub id: i64,
+    pub from_node_id: i64,
+    pub to_node_id: i64,
+    pub label: String,
+    pub created_at: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct WorkspaceDatabaseRecord {
     pub id: i64,
@@ -308,6 +333,167 @@ pub struct WorkspaceNotificationRecord {
 
 impl WorkspaceRepository {
 
+
+
+    pub fn list_canvas_nodes(&self) -> Result<Vec<WorkspaceCanvasNodeRecord>, Box<dyn std::error::Error>> {
+        let mut statement = self.database.connection().prepare(
+            "SELECT id, page_id, title, body, x, y, width, height, color, created_at, updated_at
+             FROM workspace_canvas_nodes ORDER BY id ASC LIMIT 2000",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(WorkspaceCanvasNodeRecord {
+                id: row.get(0)?,
+                page_id: row.get(1)?,
+                title: row.get(2)?,
+                body: row.get(3)?,
+                x: row.get(4)?,
+                y: row.get(5)?,
+                width: row.get(6)?,
+                height: row.get(7)?,
+                color: row.get(8)?,
+                created_at: row.get(9)?,
+                updated_at: row.get(10)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn create_canvas_node(
+        &self,
+        page_id: Option<i64>,
+        title: &str,
+        body: &str,
+        x: f64,
+        y: f64,
+        color: &str,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        let title = validate_text(title, "Canvas card title", 160)?;
+        let body = validate_text_allow_empty(body, "Canvas card body", 8_000)?;
+        let color = validate_canvas_color(color)?;
+        if !x.is_finite() || !y.is_finite() || x.abs() > 100_000.0 || y.abs() > 100_000.0 {
+            return Err("Canvas coordinates are outside the supported range.".into());
+        }
+        let transaction = self.database.connection().unchecked_transaction()?;
+        if let Some(page_id) = page_id {
+            let page_exists: bool = transaction.query_row(
+                "SELECT EXISTS(SELECT 1 FROM workspace_pages WHERE id = ?1 AND is_archived = 0)",
+                params![page_id],
+                |row| row.get(0),
+            )?;
+            if !page_exists {
+                return Err("The linked page could not be found.".into());
+            }
+        }
+        transaction.execute(
+            "INSERT INTO workspace_canvas_nodes (page_id, title, body, x, y, color)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![page_id, title, body, x, y, color],
+        )?;
+        let id = transaction.last_insert_rowid();
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('canvas.node_created', 'canvas_node', ?1)",
+            params![id],
+        )?;
+        transaction.commit()?;
+        Ok(id)
+    }
+
+    pub fn save_canvas_node(
+        &self,
+        id: i64,
+        title: &str,
+        body: &str,
+        x: f64,
+        y: f64,
+        color: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let title = validate_text(title, "Canvas card title", 160)?;
+        let body = validate_text_allow_empty(body, "Canvas card body", 8_000)?;
+        let color = validate_canvas_color(color)?;
+        if !x.is_finite() || !y.is_finite() || x.abs() > 100_000.0 || y.abs() > 100_000.0 {
+            return Err("Canvas coordinates are outside the supported range.".into());
+        }
+        let changed = self.database.connection().execute(
+            "UPDATE workspace_canvas_nodes
+             SET title = ?1, body = ?2, x = ?3, y = ?4, color = ?5,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?6",
+            params![title, body, x, y, color, id],
+        )?;
+        if changed == 0 {
+            return Err("The Canvas card could not be found.".into());
+        }
+        Ok(())
+    }
+
+    pub fn delete_canvas_node(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
+        let changed = self.database.connection().execute(
+            "DELETE FROM workspace_canvas_nodes WHERE id = ?1",
+            params![id],
+        )?;
+        if changed == 0 {
+            return Err("The Canvas card could not be found.".into());
+        }
+        Ok(())
+    }
+
+    pub fn list_canvas_edges(&self) -> Result<Vec<WorkspaceCanvasEdgeRecord>, Box<dyn std::error::Error>> {
+        let mut statement = self.database.connection().prepare(
+            "SELECT id, from_node_id, to_node_id, label, created_at
+             FROM workspace_canvas_edges ORDER BY id ASC LIMIT 5000",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(WorkspaceCanvasEdgeRecord {
+                id: row.get(0)?,
+                from_node_id: row.get(1)?,
+                to_node_id: row.get(2)?,
+                label: row.get(3)?,
+                created_at: row.get(4)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn create_canvas_edge(
+        &self,
+        from_node_id: i64,
+        to_node_id: i64,
+        label: &str,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        if from_node_id == to_node_id {
+            return Err("A Canvas card cannot connect to itself.".into());
+        }
+        let label = validate_text_allow_empty(label, "Canvas connection label", 120)?;
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let count: i64 = transaction.query_row(
+            "SELECT COUNT(*) FROM workspace_canvas_nodes WHERE id IN (?1, ?2)",
+            params![from_node_id, to_node_id],
+            |row| row.get(0),
+        )?;
+        if count != 2 {
+            return Err("Both Canvas cards must exist before connecting them.".into());
+        }
+        transaction.execute(
+            "INSERT INTO workspace_canvas_edges (from_node_id, to_node_id, label)
+             VALUES (?1, ?2, ?3)",
+            params![from_node_id, to_node_id, label],
+        )?;
+        let id = transaction.last_insert_rowid();
+        transaction.commit()?;
+        Ok(id)
+    }
+
+    pub fn delete_canvas_edge(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
+        let changed = self.database.connection().execute(
+            "DELETE FROM workspace_canvas_edges WHERE id = ?1",
+            params![id],
+        )?;
+        if changed == 0 {
+            return Err("The Canvas connection could not be found.".into());
+        }
+        Ok(())
+    }
 
     pub fn list_databases(
         &self,
@@ -1119,6 +1305,19 @@ fn validate_text_allow_empty(value: &str, label: &str, max_chars: usize) -> Resu
     Ok(value.to_string())
 }
 
+
+
+fn validate_canvas_color(value: &str) -> Result<&'static str, Box<dyn std::error::Error>> {
+    match value {
+        "default" => Ok("default"),
+        "rose" => Ok("rose"),
+        "blue" => Ok("blue"),
+        "green" => Ok("green"),
+        "amber" => Ok("amber"),
+        "violet" => Ok("violet"),
+        _ => Err("The Canvas card color is not supported.".into()),
+    }
+}
 
 fn validate_view_type(value: &str) -> Result<&'static str, Box<dyn std::error::Error>> {
     match value {
