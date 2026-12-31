@@ -13,7 +13,7 @@ This migration is **local-only**. The Miora APK must not depend on Cloudflare Wo
 - **Storage:** the existing SQLCipher-encrypted SQLite database, with its key protected by Android Keystore on Android.
 - **Workspace UI:** local Svelte screens and components. Pairspace React components may be ported incrementally, but no remote JavaScript or web-hosted application is loaded.
 - **Cycle module:** existing Rust prediction and cycle repositories remain separate from Workspace queries.
-- **AI:** future integration is limited to a local inference runtime and local model files. No prompt, note, document, or attachment is sent to a provider over the network.
+- **AI:** excluded from the product. No local inference runtime, model downloads, AI actions, or AI context indexing.
 - **Release networking:** retain Miora's current no-INTERNET Android release policy.
 
 ## Feature migration map
@@ -74,5 +74,5 @@ This is the foundation, not feature parity. Each remaining feature must be wired
 2. Implement local database engine: property types, safe formulas, relations, rollups, filters, and views.
 3. Implement Canvas, graph, calendar, reminders, inbox, local automations, forms, and templates.
 4. Add encrypted Workspace backup/import and a one-time Pairspace export importer.
-5. Connect optional on-device AI and evaluate Android model/runtime constraints.
+5. Add complete encrypted workspace backup/import and local data migration tests.
 6. Run Rust tests, Svelte checks, desktop build, Android build, and device-level offline tests.
