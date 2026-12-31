@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import {
     ArrowRight, FilePlus2, Link2, Save, Trash2, X,
   } from "@lucide/svelte";
@@ -28,6 +28,8 @@
   let loading = true;
   let saving = false;
   let boardElement: HTMLDivElement | undefined;
+  let editorElement: HTMLElement | undefined;
+  let titleInput: HTMLInputElement | undefined;
   let dragOffset = { x: 0, y: 0 };
 
   $: selectedNode = nodes.find(node => node.id === selectedId) ?? null;
@@ -69,10 +71,26 @@
         y: 34 + Math.floor(nodes.length / 4) * 220,
         color: "default",
       });
-      await refresh();
-      const node = nodes.find(item => item.id === id);
-      if (node) openNode(node);
-      message = "Canvas card created.";
+      const now = new Date().toISOString();
+      const node: WorkspaceCanvasNode = {
+        id,
+        pageId: null,
+        title: "New idea",
+        body: "",
+        x: 34 + (nodes.length % 4) * 310,
+        y: 34 + Math.floor(nodes.length / 4) * 220,
+        width: 280,
+        height: 180,
+        color: "default",
+        createdAt: now,
+        updatedAt: now,
+      };
+      nodes = [...nodes, node];
+      openNode(node);
+      message = "Canvas card created. Add a title and content, then save.";
+      await tick();
+      editorElement?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      titleInput?.focus();
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
     }
@@ -83,17 +101,24 @@
     saving = true;
     error = "";
     try {
+      const title = titleDraft.trim() || "Untitled";
       await saveCanvasNode({
         id: selectedNode.id,
-        title: titleDraft.trim() || "Untitled",
+        title,
         body: bodyDraft,
         x: selectedNode.x,
         y: selectedNode.y,
         color: colorDraft,
       });
-      await refresh();
-      const updated = nodes.find(item => item.id === selectedId);
-      if (updated) openNode(updated);
+      const updated: WorkspaceCanvasNode = {
+        ...selectedNode,
+        title,
+        body: bodyDraft,
+        color: colorDraft,
+        updatedAt: new Date().toISOString(),
+      };
+      nodes = nodes.map(node => node.id === updated.id ? updated : node);
+      openNode(updated);
       message = "Canvas card saved locally.";
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
@@ -210,6 +235,38 @@
     </div>
   </header>
 
+  {#if selectedNode}
+    <section class="workspace-canvas-editor" bind:this={editorElement}>
+      <div class="workspace-canvas-editor-fields">
+        <label>
+          <span>Card title</span>
+          <input bind:this={titleInput} bind:value={titleDraft} maxlength="160" />
+        </label>
+        <label>
+          <span>Content</span>
+          <textarea bind:value={bodyDraft} rows="5" maxlength="8000" placeholder="Write your idea here..."></textarea>
+        </label>
+        <label>
+          <span>Color</span>
+          <select bind:value={colorDraft}>
+            {#each COLORS as color}<option value={color}>{color}</option>{/each}
+          </select>
+        </label>
+      </div>
+      <div class="workspace-canvas-editor-actions">
+        <button class="workspace-secondary-button" type="button" onclick={() => connectTo(selectedNode)}>
+          <Link2 size={14} /> Connect
+        </button>
+        <button class="workspace-primary-button" type="button" onclick={saveSelected} disabled={saving}>
+          <Save size={14} /> {saving ? "Saving..." : "Save card"}
+        </button>
+        <button class="workspace-icon-button workspace-danger-button" type="button" onclick={removeSelected} aria-label="Delete card">
+          <Trash2 size={15} />
+        </button>
+      </div>
+    </section>
+  {/if}
+
   {#if loading}
     <div class="workspace-db-empty">Loading your Canvas…</div>
   {:else}
@@ -250,38 +307,6 @@
         {/each}
       </div>
     </div>
-  {/if}
-
-  {#if selectedNode}
-    <section class="workspace-canvas-editor">
-      <div class="workspace-canvas-editor-fields">
-        <label>
-          <span>Card title</span>
-          <input bind:value={titleDraft} maxlength="160" />
-        </label>
-        <label>
-          <span>Content</span>
-          <textarea bind:value={bodyDraft} rows="3" maxlength="8000"></textarea>
-        </label>
-        <label>
-          <span>Color</span>
-          <select bind:value={colorDraft}>
-            {#each COLORS as color}<option value={color}>{color}</option>{/each}
-          </select>
-        </label>
-      </div>
-      <div class="workspace-canvas-editor-actions">
-        <button class="workspace-secondary-button" type="button" onclick={() => connectTo(selectedNode)}>
-          <Link2 size={14} /> Connect
-        </button>
-        <button class="workspace-primary-button" type="button" onclick={saveSelected} disabled={saving}>
-          <Save size={14} /> Save card
-        </button>
-        <button class="workspace-icon-button workspace-danger-button" type="button" onclick={removeSelected} aria-label="Delete card">
-          <Trash2 size={15} />
-        </button>
-      </div>
-    </section>
   {/if}
 
   {#if edges.length > 0}
