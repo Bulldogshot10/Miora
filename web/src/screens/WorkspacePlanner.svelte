@@ -209,7 +209,7 @@
 
   async function removeReminder(reminder: WorkspaceReminder) {
     try {
-      await cancelWorkspaceNotification(reminder.notificationId);
+      await cancelWorkspaceNotification(reminder.notificationId ?? reminderNotificationId(reminder.id));
       await deleteWorkspaceReminder(reminder.id);
       reminders = reminders.filter(item => item.id !== reminder.id);
       message = "Reminder deleted.";
@@ -319,7 +319,7 @@
 
   async function deleteAutomation(item: WorkspaceAutomation) {
     try {
-      await cancelWorkspaceNotification(item.notificationId);
+      await cancelWorkspaceNotification(item.notificationId ?? automationNotificationId(item.id));
       await deleteWorkspaceAutomation(item.id);
       automations = automations.filter(entry => entry.id !== item.id);
       message = "Automation deleted.";
