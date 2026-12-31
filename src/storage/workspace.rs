@@ -670,12 +670,18 @@ impl WorkspaceRepository {
         from: Option<&str>,
         to: Option<&str>,
     ) -> Result<Vec<WorkspaceEventRecord>, Box<dyn std::error::Error>> {
+        let from = from
+            .map(|value| validate_timestamp(value, "Event range start").map(|timestamp| timestamp.to_string()))
+            .transpose()?;
+        let to = to
+            .map(|value| validate_timestamp(value, "Event range end").map(|timestamp| timestamp.to_string()))
+            .transpose()?;
         let mut statement = self.database.connection().prepare(
             "SELECT id, title, description, starts_at, ends_at, color, created_at, updated_at
              FROM workspace_events
-             WHERE (?1 IS NULL OR starts_at >= ?1)
-               AND (?2 IS NULL OR starts_at <= ?2)
-             ORDER BY starts_at ASC, id ASC
+             WHERE (?1 IS NULL OR julianday(starts_at) >= julianday(?1))
+               AND (?2 IS NULL OR julianday(starts_at) <= julianday(?2))
+             ORDER BY julianday(starts_at) ASC, id ASC
              LIMIT 2000",
         )?;
         let rows = statement.query_map(params![from, to], |row| {
@@ -703,13 +709,18 @@ impl WorkspaceRepository {
     ) -> Result<i64, Box<dyn std::error::Error>> {
         let title = validate_text(title, "Event title", 160)?;
         let description = validate_text_allow_empty(description, "Event description", 4_000)?;
-        validate_timestamp(starts_at, "Event start")?;
-        if let Some(end) = ends_at {
-            validate_timestamp(end, "Event end")?;
-            if end <= starts_at {
-                return Err("Event end must be later than its start.".into());
-            }
+        let start_timestamp = validate_timestamp(starts_at, "Event start")?;
+        let end_timestamp = ends_at
+            .map(|value| validate_timestamp(value, "Event end"))
+            .transpose()?;
+        if end_timestamp
+            .as_ref()
+            .is_some_and(|end| end <= &start_timestamp)
+        {
+            return Err("Event end must be later than its start.".into());
         }
+        let starts_at = start_timestamp.to_string();
+        let ends_at = end_timestamp.map(|value| value.to_string());
         let color = validate_canvas_color(color)?;
         self.database.connection().execute(
             "INSERT INTO workspace_events (title, description, starts_at, ends_at, color)
@@ -736,13 +747,18 @@ impl WorkspaceRepository {
     ) -> Result<(), Box<dyn std::error::Error>> {
         let title = validate_text(title, "Event title", 160)?;
         let description = validate_text_allow_empty(description, "Event description", 4_000)?;
-        validate_timestamp(starts_at, "Event start")?;
-        if let Some(end) = ends_at {
-            validate_timestamp(end, "Event end")?;
-            if end <= starts_at {
-                return Err("Event end must be later than its start.".into());
-            }
+        let start_timestamp = validate_timestamp(starts_at, "Event start")?;
+        let end_timestamp = ends_at
+            .map(|value| validate_timestamp(value, "Event end"))
+            .transpose()?;
+        if end_timestamp
+            .as_ref()
+            .is_some_and(|end| end <= &start_timestamp)
+        {
+            return Err("Event end must be later than its start.".into());
         }
+        let starts_at = start_timestamp.to_string();
+        let ends_at = end_timestamp.map(|value| value.to_string());
         let color = validate_canvas_color(color)?;
         let changed = self.database.connection().execute(
             "UPDATE workspace_events
@@ -2169,16 +2185,14 @@ fn validate_text_allow_empty(
     Ok(value.to_string())
 }
 
-fn validate_timestamp(value: &str, label: &str) -> Result<(), Box<dyn std::error::Error>> {
-    let value = value.trim();
-    let parsed: jiff::Timestamp = value
-        .parse()
-        .map_err(|_| format!("{label} must be a valid ISO-8601 timestamp."))?;
-    let canonical = parsed.to_string();
-    if canonical.is_empty() {
-        return Err(format!("{label} must be a valid ISO-8601 timestamp.").into());
-    }
-    Ok(())
+fn validate_timestamp(
+    value: &str,
+    label: &str,
+) -> Result<jiff::Timestamp, Box<dyn std::error::Error>> {
+    value
+        .trim()
+        .parse::<jiff::Timestamp>()
+        .map_err(|_| format!("{label} must be a valid ISO-8601 timestamp.").into())
 }
 
 fn validate_canvas_color(value: &str) -> Result<&'static str, Box<dyn std::error::Error>> {
@@ -2207,12 +2221,31 @@ fn validate_view_type(value: &str) -> Result<&'static str, Box<dyn std::error::E
     }
 }
 
-fn validate_json_array(value: &str, label: &str) -> Result<(), Box<dyn std::error::Error>> {
+fn validate_json_container(
+    value: &str,
+    label: &str,
+    max_bytes: usize,
+    expected_type: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
     let value = value.trim();
-    if value.len() > 64_000 || !value.starts_with('[') || !value.ends_with(']') {
-        return Err(format!("{label} must be a JSON array smaller than 64 KB.").into());
+    if value.len() > max_bytes {
+        return Err(format!("{label} exceeds the {max_bytes}-byte limit.").into());
     }
-    Ok(())
+
+    // SQLite's JSON parser validates the entire document and its top-level
+    // type. Prefix/suffix checks alone allow malformed JSON into persisted data.
+    let connection = rusqlite::Connection::open_in_memory()?;
+    let actual_type = connection.query_row("SELECT json_type(?1)", params![value], |row| {
+        row.get::<_, String>(0)
+    });
+    match actual_type {
+        Ok(actual_type) if actual_type == expected_type => Ok(()),
+        _ => Err(format!("{label} must be a valid JSON {expected_type}.").into()),
+    }
+}
+
+fn validate_json_array(value: &str, label: &str) -> Result<(), Box<dyn std::error::Error>> {
+    validate_json_container(value, label, 64_000, "array")
 }
 
 fn validate_title(value: &str) -> Result<String, Box<dyn std::error::Error>> {
@@ -2232,11 +2265,7 @@ fn validate_icon(value: &str) -> Result<String, Box<dyn std::error::Error>> {
 }
 
 fn validate_json_object(value: &str, label: &str) -> Result<(), Box<dyn std::error::Error>> {
-    let value = value.trim();
-    if value.len() > 1_000_000 || !value.starts_with('{') || !value.ends_with('}') {
-        return Err(format!("{label} must be a JSON object smaller than 1 MB.").into());
-    }
-    Ok(())
+    validate_json_container(value, label, 1_000_000, "object")
 }
 
 #[cfg(test)]
