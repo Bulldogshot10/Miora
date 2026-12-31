@@ -936,6 +936,7 @@ fn initialize_desktop_database_key() -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             #[cfg(not(target_os = "android"))]
             initialize_desktop_database_key().map_err(std::io::Error::other)?;
