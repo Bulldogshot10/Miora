@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import {
     BookOpen, Check, FilePlus2, FileText, Plus, Trash2,
   } from "@lucide/svelte";
@@ -20,6 +19,7 @@
   import { createWorkspacePage, saveWorkspacePage } from "$lib/workspace-api";
 
   export let section: "forms" | "templates";
+  export let onOpenPage: (id: number) => void;
 
   type FormFieldType = "text" | "number" | "date" | "checkbox" | "select";
   type FormField = { id: string; label: string; type: FormFieldType; required: boolean; options?: string[] };
@@ -48,35 +48,49 @@
   let templateBody = "";
   let templateIcon = "📝";
   let submissionValues: Record<string, unknown> = {};
+  let refreshSequence = 0;
+  let submissionSequence = 0;
 
   $: if (section) void refresh();
 
-  onMount(() => {
-    void refresh();
-  });
-
   async function refresh() {
+    const requestId = ++refreshSequence;
     loading = true;
     error = "";
     try {
       if (section === "forms") {
-        forms = await listWorkspaceForms();
+        const nextForms = await listWorkspaceForms();
+        if (requestId !== refreshSequence) return;
+        forms = nextForms;
         templates = [];
         if (selectedForm) {
           selectedForm = forms.find(item => item.id === selectedForm?.id) ?? null;
-          if (selectedForm) submissions = await listWorkspaceFormSubmissions(selectedForm.id);
-          else submissions = [];
+          const submissionRequestId = ++submissionSequence;
+          const nextSubmissions = selectedForm
+            ? await listWorkspaceFormSubmissions(selectedForm.id)
+            : [];
+          if (requestId === refreshSequence && submissionRequestId === submissionSequence) {
+            submissions = nextSubmissions;
+          }
+        } else {
+          submissionSequence += 1;
+          submissions = [];
         }
       } else {
-        templates = await listWorkspaceTemplates();
+        const nextTemplates = await listWorkspaceTemplates();
+        if (requestId !== refreshSequence) return;
+        templates = nextTemplates;
         forms = [];
         selectedForm = null;
         submissions = [];
+        submissionSequence += 1;
       }
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      if (requestId === refreshSequence) {
+        error = cause instanceof Error ? cause.message : String(cause);
+      }
     } finally {
-      loading = false;
+      if (requestId === refreshSequence) loading = false;
     }
   }
 
@@ -88,9 +102,14 @@
       error = "A field with that name already exists.";
       return;
     }
+    const options = [...new Set(fieldOptions.split(",").map(item => item.trim()).filter(Boolean))];
+    if (fieldType === "select" && options.length === 0) {
+      error = "Add at least one option for this select field.";
+      return;
+    }
     formFields = [...formFields, {
       id, label, type: fieldType, required: fieldRequired,
-      ...(fieldType === "select" ? { options: fieldOptions.split(",").map(item => item.trim()).filter(Boolean) } : {}),
+      ...(fieldType === "select" ? { options } : {}),
     }];
     fieldLabel = "";
     fieldOptions = "";
@@ -118,12 +137,22 @@
     }
   }
 
-  function openForm(form: WorkspaceForm) {
+  async function openForm(form: WorkspaceForm) {
+    const requestId = ++submissionSequence;
     selectedForm = form;
     submissionValues = {};
-    void listWorkspaceFormSubmissions(form.id).then(value => submissions = value).catch(cause => {
-      error = cause instanceof Error ? cause.message : String(cause);
-    });
+    submissions = [];
+    error = "";
+    try {
+      const value = await listWorkspaceFormSubmissions(form.id);
+      if (requestId === submissionSequence && selectedForm?.id === form.id) {
+        submissions = value;
+      }
+    } catch (cause) {
+      if (requestId === submissionSequence && selectedForm?.id === form.id) {
+        error = cause instanceof Error ? cause.message : String(cause);
+      }
+    }
   }
 
   function fieldsForForm(form: WorkspaceForm): FormField[] {
@@ -214,6 +243,9 @@
   }
 
   async function useTemplate(template: WorkspaceTemplate) {
+    if (busy) return;
+    busy = true;
+    error = "";
     try {
       const data = JSON.parse(template.templateJson) as TemplateData;
       const id = await createWorkspacePage(data.title || template.name);
@@ -224,9 +256,11 @@
         JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: data.body ? [{ type: "text", text: data.body }] : [] }] }),
         JSON.stringify(data.properties || {}),
       );
-      message = "New page created from template.";
+      onOpenPage(id);
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      busy = false;
     }
   }
 
