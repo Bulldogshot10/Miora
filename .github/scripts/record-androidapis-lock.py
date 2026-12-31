@@ -5,8 +5,9 @@ AGP consumes this internal lock identity while serializing
 ParseLibraryResourcesTask. It is not exposed as a resolvable Project
 configuration, so Gradle's --write-locks cannot discover it. The Android API
 classpath comes from the installed SDK, not an external module dependency.
-Both the application and Tauri Android library are separate Gradle projects,
-so each needs its own explicit empty lock state. This preserves strict locking.
+The application, Tauri Android library, and notification plugin are separate
+Gradle projects, so each needs its own explicit empty lock state. This preserves
+strict locking.
 """
 
 import sys
