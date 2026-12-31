@@ -28,6 +28,7 @@
   let draft = "";
   let rating: ReviewRating = "good";
   let requestSequence = 0;
+  let lastLoadedPageId = pageId;
 
   onMount(() => {
     void load();
@@ -45,8 +46,6 @@
       await load();
     }
   }
-
-  let lastLoadedPageId = pageId;
 
   function dateLabel(value: string): string {
     const date = new Date(value);

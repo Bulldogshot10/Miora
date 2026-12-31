@@ -189,7 +189,8 @@ impl WorkspaceRepository {
             return Err("The page could not be found.".into());
         };
 
-        if old_title != title || old_body != body_json || old_properties != properties_json {
+        let changed = old_title != title || old_body != body_json || old_properties != properties_json;
+        if changed {
             transaction.execute(
                 "INSERT INTO workspace_page_revisions
                     (page_id, title, body_json, properties_json)
@@ -215,11 +216,13 @@ impl WorkspaceRepository {
              WHERE id = ?5",
             params![title, icon, body_json, properties_json, id],
         )?;
-        transaction.execute(
-            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
-             VALUES ('page.updated', 'page', ?1)",
-            params![id],
-        )?;
+        if changed {
+            transaction.execute(
+                "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+                 VALUES ('page.updated', 'page', ?1)",
+                params![id],
+            )?;
+        }
         transaction.commit()?;
         Ok(())
     }
@@ -238,15 +241,20 @@ impl WorkspaceRepository {
     }
 
     pub fn archive_page(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
-        let changed = self.database.connection().execute(
-            "UPDATE workspace_pages
-             SET is_archived = 1, updated_at = CURRENT_TIMESTAMP
-             WHERE id = ?1",
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let changed = transaction.execute(
+            "UPDATE workspace_pages SET is_archived = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?1",
             params![id],
         )?;
         if changed == 0 {
             return Err("The page could not be found.".into());
         }
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('page.archived', 'page', ?1)",
+            params![id],
+        )?;
+        transaction.commit()?;
         Ok(())
     }
 
@@ -1042,15 +1050,20 @@ impl WorkspaceRepository {
     }
 
     pub fn archive_database(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
-        let changed = self.database.connection().execute(
-            "UPDATE workspace_databases
-             SET is_archived = 1, updated_at = CURRENT_TIMESTAMP
-             WHERE id = ?1",
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let changed = transaction.execute(
+            "UPDATE workspace_databases SET is_archived = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?1",
             params![id],
         )?;
         if changed == 0 {
             return Err("The database could not be found.".into());
         }
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('database.archived', 'database', ?1)",
+            params![id],
+        )?;
+        transaction.commit()?;
         Ok(())
     }
 
@@ -1541,7 +1554,7 @@ impl WorkspaceRepository {
         transaction.execute(
             "INSERT INTO workspace_achievements (title, description, icon, achieved_at, page_id)
              VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![title, description, if icon.is_empty() { "🏆" } else { &icon }, achieved_at, page_id],
+            params![title, description, if icon.is_empty() { "🏆".to_string() } else { icon }, achieved_at, page_id],
         )?;
         let id = transaction.last_insert_rowid();
         transaction.execute(

@@ -190,6 +190,16 @@ export async function deleteWorkspacePage(id: number): Promise<void> {
     return;
   }
   writeBrowserPages(readBrowserPages().filter(page => page.id !== id));
+  for (const key of ["miora.workspace.revisions.v1", "miora.workspace.comments.v1"]) {
+    try {
+      const value: unknown = JSON.parse(localStorage.getItem(key) || "[]");
+      if (Array.isArray(value)) {
+        localStorage.setItem(key, JSON.stringify(value.filter(item => item && typeof item === "object" && (item as { pageId?: number }).pageId !== id)));
+      }
+    } catch {
+      localStorage.removeItem(key);
+    }
+  }
 }
 
 export async function searchWorkspacePages(query: string): Promise<WorkspacePage[]> {

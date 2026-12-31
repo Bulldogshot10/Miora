@@ -12,6 +12,7 @@ export interface WorkspaceProgressEvent {
   pageIcon: string | null;
   createdAt: string;
   editCount: number;
+  entityType?: string;
 }
 export interface WorkspaceAchievement {
   id: number;
