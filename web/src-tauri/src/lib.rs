@@ -16,7 +16,10 @@ use miora::engine::{
 };
 use miora::storage::{
     repository::{DailyCheckinBackupRecord, PeriodBackupRecord, PeriodBleedingRecord, Repository},
-    workspace::{WorkspacePageRecord, WorkspaceRepository},
+    workspace::{
+        WorkspaceAutomationRecord, WorkspaceNotificationRecord, WorkspacePageRecord,
+        WorkspaceReminderRecord, WorkspaceRepository,
+    },
 };
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
@@ -108,6 +111,89 @@ struct WorkspacePageDto {
     is_archived: bool,
     created_at: String,
     updated_at: String,
+}
+
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceReminderDto {
+    id: i64,
+    title: String,
+    body: String,
+    due_at: String,
+    completed_at: Option<String>,
+    repeat_rule_json: String,
+    notification_id: Option<i64>,
+    created_at: String,
+}
+
+impl From<WorkspaceReminderRecord> for WorkspaceReminderDto {
+    fn from(record: WorkspaceReminderRecord) -> Self {
+        Self {
+            id: record.id,
+            title: record.title,
+            body: record.body,
+            due_at: record.due_at,
+            completed_at: record.completed_at,
+            repeat_rule_json: record.repeat_rule_json,
+            notification_id: record.notification_id,
+            created_at: record.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceAutomationDto {
+    id: i64,
+    name: String,
+    enabled: bool,
+    trigger_json: String,
+    actions_json: String,
+    notification_id: Option<i64>,
+    last_run_at: Option<String>,
+    next_run_at: Option<String>,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<WorkspaceAutomationRecord> for WorkspaceAutomationDto {
+    fn from(record: WorkspaceAutomationRecord) -> Self {
+        Self {
+            id: record.id,
+            name: record.name,
+            enabled: record.enabled,
+            trigger_json: record.trigger_json,
+            actions_json: record.actions_json,
+            notification_id: record.notification_id,
+            last_run_at: record.last_run_at,
+            next_run_at: record.next_run_at,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceNotificationDto {
+    id: i64,
+    title: String,
+    body: String,
+    is_read: bool,
+    created_at: String,
+}
+
+impl From<WorkspaceNotificationRecord> for WorkspaceNotificationDto {
+    fn from(record: WorkspaceNotificationRecord) -> Self {
+        Self {
+            id: record.id,
+            title: record.title,
+            body: record.body,
+            is_read: record.is_read,
+            created_at: record.created_at,
+        }
+    }
 }
 
 impl From<WorkspacePageRecord> for WorkspacePageDto {
@@ -903,6 +989,171 @@ fn workspace_search_pages(
         .map_err(|error| error.to_string())
 }
 
+
+#[tauri::command]
+fn workspace_list_reminders(
+    include_completed: bool,
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceReminderDto>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.list_reminders(include_completed)
+        .map(|items| items.into_iter().map(WorkspaceReminderDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_reminder(
+    title: String,
+    body: String,
+    due_at: String,
+    repeat_rule_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.create_reminder(&title, &body, &due_at, &repeat_rule_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_set_reminder_notification_id(
+    id: i64,
+    notification_id: Option<i64>,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.set_reminder_notification_id(id, notification_id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_complete_reminder(
+    id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<Option<i64>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.complete_reminder(id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_reminder(
+    id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<Option<i64>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.delete_reminder(id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_automations(
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceAutomationDto>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.list_automations()
+        .map(|items| items.into_iter().map(WorkspaceAutomationDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_automation(
+    name: String,
+    enabled: bool,
+    trigger_json: String,
+    actions_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.create_automation(&name, enabled, &trigger_json, &actions_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_set_automation_enabled(
+    id: i64,
+    enabled: bool,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.set_automation_enabled(id, enabled)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_set_automation_notification(
+    id: i64,
+    notification_id: Option<i64>,
+    next_run_at: Option<String>,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.set_automation_notification_id(id, notification_id, next_run_at.as_deref())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_record_automation_run(
+    id: i64,
+    status: String,
+    result_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.record_automation_run(id, &status, &result_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_automation(
+    id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<Option<i64>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.delete_automation(id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_notifications(
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceNotificationDto>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.list_notifications()
+        .map(|items| items.into_iter().map(WorkspaceNotificationDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_add_notification(
+    title: String,
+    body: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.add_notification(&title, &body).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_mark_notification_read(
+    id: i64,
+    is_read: bool,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.mark_notification_read(id, is_read).map_err(|error| error.to_string())
+}
+
 #[cfg(not(target_os = "android"))]
 fn initialize_desktop_database_key() -> Result<(), String> {
     if DATABASE_KEY.get().is_some() {
@@ -975,7 +1226,21 @@ pub fn run() {
             workspace_set_favorite,
             workspace_archive_page,
             workspace_delete_page,
-            workspace_search_pages
+            workspace_search_pages,
+            workspace_list_reminders,
+            workspace_create_reminder,
+            workspace_set_reminder_notification_id,
+            workspace_complete_reminder,
+            workspace_delete_reminder,
+            workspace_list_automations,
+            workspace_create_automation,
+            workspace_set_automation_enabled,
+            workspace_set_automation_notification,
+            workspace_record_automation_run,
+            workspace_delete_automation,
+            workspace_list_notifications,
+            workspace_add_notification,
+            workspace_mark_notification_read
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Miora");
