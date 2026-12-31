@@ -230,17 +230,21 @@
     bodyText = "";
     tagsText = "";
     aliasesText = "";
-    const page = await getWorkspacePage(id);
-    if (!page) {
-      error = "Page not found.";
-      return;
+    try {
+      const page = await getWorkspacePage(id);
+      if (!page) {
+        error = "Page not found.";
+        return;
+      }
+      if (page.isArchived) {
+        await restoreWorkspacePage(id);
+        message = "Restored from Archive";
+      }
+      await refresh();
+      await openPage(id);
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
     }
-    if (page.isArchived) {
-      await restoreWorkspacePage(id);
-      message = "Restored from Archive";
-    }
-    await refresh();
-    await openPage(id);
   }
 
   async function openPage(id: number) {
