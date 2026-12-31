@@ -114,6 +114,36 @@ export async function archiveWorkspaceDatabase(id: number): Promise<void> {
   write(DATABASES, items);
 }
 
+
+export async function listArchivedWorkspaceDatabases(): Promise<WorkspaceDatabase[]> {
+  if (runningInTauri()) return invoke<WorkspaceDatabase[]>("workspace_list_archived_databases");
+  return read<WorkspaceDatabase>(DATABASES).filter(item => item.isArchived)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function restoreWorkspaceDatabase(id: number): Promise<void> {
+  if (runningInTauri()) {
+    await invoke("workspace_restore_database", { id });
+    return;
+  }
+  const items = read<WorkspaceDatabase>(DATABASES);
+  const item = items.find(entry => entry.id === id);
+  if (!item) throw new Error("The archived database could not be found.");
+  item.isArchived = false;
+  item.updatedAt = new Date().toISOString();
+  write(DATABASES, items);
+}
+
+export async function deleteWorkspaceDatabase(id: number): Promise<void> {
+  if (runningInTauri()) {
+    await invoke("workspace_delete_database", { id });
+    return;
+  }
+  write(DATABASES, read<WorkspaceDatabase>(DATABASES).filter(item => item.id !== id));
+  write(ROWS, read<WorkspaceDatabaseRow>(ROWS).filter(item => item.databaseId !== id));
+  write(VIEWS, read<WorkspaceDatabaseView>(VIEWS).filter(item => item.databaseId !== id));
+}
+
 export async function listWorkspaceDatabaseRows(databaseId: number): Promise<WorkspaceDatabaseRow[]> {
   if (runningInTauri()) return invoke<WorkspaceDatabaseRow[]>("workspace_list_database_rows", { databaseId });
   return read<WorkspaceDatabaseRow>(ROWS)

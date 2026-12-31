@@ -20,6 +20,72 @@ pub struct WorkspaceRepository {
     database: Database,
 }
 
+#[derive(Debug, Clone)]
+pub struct WorkspaceNoteReviewRecord {
+    pub id: i64,
+    pub page_id: i64,
+    pub title: String,
+    pub icon: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub last_reviewed_at: Option<String>,
+    pub next_review_at: String,
+    pub interval_days: i64,
+    pub review_count: i64,
+}
+#[derive(Debug, Clone)]
+pub struct WorkspaceNoteReflectionRecord {
+    pub id: i64,
+    pub page_id: i64,
+    pub rating: String,
+    pub reflection: String,
+    pub created_at: String,
+}
+#[derive(Debug, Clone)]
+pub struct WorkspaceNoteReviewStateRecord {
+    pub page_id: i64,
+    pub last_reviewed_at: String,
+    pub next_review_at: String,
+    pub interval_days: i64,
+    pub review_count: i64,
+}
+#[derive(Debug, Clone)]
+pub struct WorkspaceAchievementRecord {
+    pub id: i64,
+    pub title: String,
+    pub description: String,
+    pub icon: String,
+    pub achieved_at: String,
+    pub page_id: Option<i64>,
+    pub page_title: Option<String>,
+    pub created_at: String,
+}
+#[derive(Debug, Clone)]
+pub struct WorkspaceProgressEventRecord {
+    pub id: i64,
+    pub event_type: String,
+    pub resource_id: i64,
+    pub page_title: Option<String>,
+    pub page_icon: Option<String>,
+    pub created_at: String,
+    pub edit_count: i64,
+}
+#[derive(Debug, Clone)]
+pub struct WorkspaceProgressStatsRecord {
+    pub notes: i64,
+    pub writing_sessions: i64,
+    pub writing_days: i64,
+    pub reflections: i64,
+    pub revisions: i64,
+    pub achievements: i64,
+}
+#[derive(Debug, Clone)]
+pub struct WorkspaceProgressRecord {
+    pub events: Vec<WorkspaceProgressEventRecord>,
+    pub achievements: Vec<WorkspaceAchievementRecord>,
+    pub stats: WorkspaceProgressStatsRecord,
+}
+
 impl WorkspaceRepository {
     pub fn open(path: &std::path::Path, key: &[u8]) -> Result<Self, Box<dyn std::error::Error>> {
         Ok(Self {
@@ -123,7 +189,9 @@ impl WorkspaceRepository {
             return Err("The page could not be found.".into());
         };
 
-        if old_title != title || old_body != body_json || old_properties != properties_json {
+        let changed =
+            old_title != title || old_body != body_json || old_properties != properties_json;
+        if changed {
             transaction.execute(
                 "INSERT INTO workspace_page_revisions
                     (page_id, title, body_json, properties_json)
@@ -149,11 +217,13 @@ impl WorkspaceRepository {
              WHERE id = ?5",
             params![title, icon, body_json, properties_json, id],
         )?;
-        transaction.execute(
-            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
-             VALUES ('page.updated', 'page', ?1)",
-            params![id],
-        )?;
+        if changed {
+            transaction.execute(
+                "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+                 VALUES ('page.updated', 'page', ?1)",
+                params![id],
+            )?;
+        }
         transaction.commit()?;
         Ok(())
     }
@@ -172,15 +242,20 @@ impl WorkspaceRepository {
     }
 
     pub fn archive_page(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
-        let changed = self.database.connection().execute(
-            "UPDATE workspace_pages
-             SET is_archived = 1, updated_at = CURRENT_TIMESTAMP
-             WHERE id = ?1",
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let changed = transaction.execute(
+            "UPDATE workspace_pages SET is_archived = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?1",
             params![id],
         )?;
         if changed == 0 {
             return Err("The page could not be found.".into());
         }
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('page.archived', 'page', ?1)",
+            params![id],
+        )?;
+        transaction.commit()?;
         Ok(())
     }
 
@@ -194,6 +269,37 @@ impl WorkspaceRepository {
         transaction.execute(
             "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
              VALUES ('page.deleted', 'page', ?1)",
+            params![id],
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn list_archived_pages(
+        &self,
+    ) -> Result<Vec<WorkspacePageRecord>, Box<dyn std::error::Error>> {
+        let mut statement = self.database.connection().prepare(
+            "SELECT id, title, icon, parent_id, body_json, properties_json, is_favorite,
+                    is_archived, created_at, updated_at
+             FROM workspace_pages WHERE is_archived = 1
+             ORDER BY updated_at DESC, id DESC LIMIT 500",
+        )?;
+        let rows = statement.query_map([], Self::map_page)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn restore_page(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let changed = transaction.execute(
+            "UPDATE workspace_pages SET is_archived = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?1",
+            params![id],
+        )?;
+        if changed == 0 {
+            return Err("The archived page could not be found.".into());
+        }
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('page.restored', 'page', ?1)",
             params![id],
         )?;
         transaction.commit()?;
@@ -850,6 +956,62 @@ impl WorkspaceRepository {
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 
+    pub fn list_archived_databases(
+        &self,
+    ) -> Result<Vec<WorkspaceDatabaseRecord>, Box<dyn std::error::Error>> {
+        let mut statement = self.database.connection().prepare(
+            "SELECT id, title, description, schema_json, is_archived, created_at, updated_at
+             FROM workspace_databases WHERE is_archived = 1
+             ORDER BY updated_at DESC, id DESC LIMIT 200",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(WorkspaceDatabaseRecord {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                description: row.get(2)?,
+                schema_json: row.get(3)?,
+                is_archived: row.get::<_, i64>(4)? != 0,
+                created_at: row.get(5)?,
+                updated_at: row.get(6)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn restore_database(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let changed = transaction.execute(
+            "UPDATE workspace_databases SET is_archived = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?1",
+            params![id],
+        )?;
+        if changed == 0 {
+            return Err("The archived database could not be found.".into());
+        }
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('database.restored', 'database', ?1)",
+            params![id],
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn delete_database(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let deleted =
+            transaction.execute("DELETE FROM workspace_databases WHERE id = ?1", params![id])?;
+        if deleted == 0 {
+            return Err("The database could not be found.".into());
+        }
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('database.deleted', 'database', ?1)",
+            params![id],
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
     pub fn create_database(
         &self,
         title: &str,
@@ -904,15 +1066,20 @@ impl WorkspaceRepository {
     }
 
     pub fn archive_database(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
-        let changed = self.database.connection().execute(
-            "UPDATE workspace_databases
-             SET is_archived = 1, updated_at = CURRENT_TIMESTAMP
-             WHERE id = ?1",
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let changed = transaction.execute(
+            "UPDATE workspace_databases SET is_archived = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?1",
             params![id],
         )?;
         if changed == 0 {
             return Err("The database could not be found.".into());
         }
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('database.archived', 'database', ?1)",
+            params![id],
+        )?;
+        transaction.commit()?;
         Ok(())
     }
 
@@ -1286,6 +1453,324 @@ impl WorkspaceRepository {
         Ok(())
     }
 
+    pub fn list_due_note_reviews(
+        &self,
+    ) -> Result<Vec<WorkspaceNoteReviewRecord>, Box<dyn std::error::Error>> {
+        let mut statement = self.database.connection().prepare(
+            "SELECT p.id, p.title, p.icon, p.created_at, p.updated_at, s.last_reviewed_at,
+                    COALESCE(s.next_review_at, datetime(p.created_at, '+7 days')),
+                    COALESCE(s.interval_days, 7), COALESCE(s.review_count, 0)
+             FROM workspace_pages p LEFT JOIN workspace_note_review_state s ON s.page_id = p.id
+             WHERE p.is_archived = 0
+               AND datetime(COALESCE(s.next_review_at, datetime(p.created_at, '+7 days'))) <= datetime('now')
+             ORDER BY datetime(COALESCE(s.next_review_at, datetime(p.created_at, '+7 days'))) ASC,
+                      p.updated_at ASC
+             LIMIT 100",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(WorkspaceNoteReviewRecord {
+                id: row.get(0)?,
+                page_id: row.get(0)?,
+                title: row.get(1)?,
+                icon: row.get(2)?,
+                created_at: row.get(3)?,
+                updated_at: row.get(4)?,
+                last_reviewed_at: row.get(5)?,
+                next_review_at: row.get(6)?,
+                interval_days: row.get(7)?,
+                review_count: row.get(8)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn list_note_reflections(
+        &self,
+        page_id: i64,
+    ) -> Result<Vec<WorkspaceNoteReflectionRecord>, Box<dyn std::error::Error>> {
+        let exists: bool = self.database.connection().query_row(
+            "SELECT EXISTS(SELECT 1 FROM workspace_pages WHERE id = ?1)",
+            params![page_id],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            return Err("The page could not be found.".into());
+        }
+        let mut statement = self.database.connection().prepare(
+            "SELECT id, page_id, rating, reflection, created_at FROM workspace_note_reflections
+             WHERE page_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 100",
+        )?;
+        let rows = statement.query_map(params![page_id], |row| {
+            Ok(WorkspaceNoteReflectionRecord {
+                id: row.get(0)?,
+                page_id: row.get(1)?,
+                rating: row.get(2)?,
+                reflection: row.get(3)?,
+                created_at: row.get(4)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn save_note_reflection(
+        &self,
+        page_id: i64,
+        rating: &str,
+        reflection: &str,
+    ) -> Result<WorkspaceNoteReviewStateRecord, Box<dyn std::error::Error>> {
+        let interval_days = match rating {
+            "again" => 1_i64,
+            "hard" => 3_i64,
+            "good" => 7_i64,
+            "easy" => 30_i64,
+            _ => return Err("Choose a valid review rating.".into()),
+        };
+        let reflection = validate_text(reflection, "Reflection", 5_000)?;
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let exists: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM workspace_pages WHERE id = ?1 AND is_archived = 0)",
+            params![page_id],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            return Err("The active page could not be found.".into());
+        }
+        transaction.execute(
+            "INSERT INTO workspace_note_reflections (page_id, rating, reflection) VALUES (?1, ?2, ?3)",
+            params![page_id, rating, reflection],
+        )?;
+        transaction.execute(
+            "INSERT INTO workspace_note_review_state (page_id, last_reviewed_at, next_review_at, interval_days, review_count)
+             VALUES (?1, datetime('now'), datetime('now', '+' || ?2 || ' days'), ?2, 1)
+             ON CONFLICT(page_id) DO UPDATE SET
+                last_reviewed_at = excluded.last_reviewed_at,
+                next_review_at = excluded.next_review_at,
+                interval_days = excluded.interval_days,
+                review_count = workspace_note_review_state.review_count + 1",
+            params![page_id, interval_days],
+        )?;
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id, details_json)
+             VALUES ('page.reflected', 'page', ?1, json_object('rating', ?2, 'intervalDays', ?3))",
+            params![page_id, rating, interval_days],
+        )?;
+        let state = transaction.query_row(
+            "SELECT page_id, last_reviewed_at, next_review_at, interval_days, review_count
+             FROM workspace_note_review_state WHERE page_id = ?1",
+            params![page_id],
+            |row| {
+                Ok(WorkspaceNoteReviewStateRecord {
+                    page_id: row.get(0)?,
+                    last_reviewed_at: row.get(1)?,
+                    next_review_at: row.get(2)?,
+                    interval_days: row.get(3)?,
+                    review_count: row.get(4)?,
+                })
+            },
+        )?;
+        transaction.commit()?;
+        Ok(state)
+    }
+
+    pub fn list_achievements(
+        &self,
+        range_days: Option<i64>,
+    ) -> Result<Vec<WorkspaceAchievementRecord>, Box<dyn std::error::Error>> {
+        validate_progress_range(range_days)?;
+        let range_days = range_days.unwrap_or(0);
+        let mut statement = self.database.connection().prepare(
+            "SELECT a.id, a.title, a.description, a.icon, a.achieved_at, a.page_id, p.title, a.created_at
+             FROM workspace_achievements a LEFT JOIN workspace_pages p ON p.id = a.page_id
+             WHERE (?1 = 0 OR date(a.achieved_at) >= date('now', '-' || ?1 || ' days'))
+             ORDER BY a.achieved_at DESC, a.created_at DESC LIMIT 200",
+        )?;
+        let rows = statement.query_map(params![range_days], |row| {
+            Ok(WorkspaceAchievementRecord {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                description: row.get(2)?,
+                icon: row.get(3)?,
+                achieved_at: row.get(4)?,
+                page_id: row.get(5)?,
+                page_title: row.get(6)?,
+                created_at: row.get(7)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn create_achievement(
+        &self,
+        title: &str,
+        description: &str,
+        icon: &str,
+        achieved_at: &str,
+        page_id: Option<i64>,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        let title = validate_text(title, "Achievement title", 180)?;
+        let description = validate_text_allow_empty(description, "Achievement description", 2_000)?;
+        let icon = validate_text_allow_empty(icon, "Achievement icon", 12)?;
+        let valid_date: bool = self.database.connection().query_row(
+            "SELECT length(?1) = 10 AND date(?1) = ?1",
+            params![achieved_at],
+            |row| row.get(0),
+        )?;
+        if !valid_date {
+            return Err("Choose a valid achievement date.".into());
+        }
+        let transaction = self.database.connection().unchecked_transaction()?;
+        if let Some(page_id) = page_id {
+            let exists: bool = transaction.query_row(
+                "SELECT EXISTS(SELECT 1 FROM workspace_pages WHERE id = ?1 AND is_archived = 0)",
+                params![page_id],
+                |row| row.get(0),
+            )?;
+            if !exists {
+                return Err("The related note could not be found.".into());
+            }
+        }
+        transaction.execute(
+            "INSERT INTO workspace_achievements (title, description, icon, achieved_at, page_id)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                title,
+                description,
+                if icon.is_empty() {
+                    "🏆".to_string()
+                } else {
+                    icon
+                },
+                achieved_at,
+                page_id
+            ],
+        )?;
+        let id = transaction.last_insert_rowid();
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id, details_json)
+             VALUES ('achievement.created', 'achievement', ?1, json_object('title', ?2))",
+            params![id, title],
+        )?;
+        transaction.commit()?;
+        Ok(id)
+    }
+
+    pub fn delete_achievement(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let title = transaction
+            .query_row(
+                "SELECT title FROM workspace_achievements WHERE id = ?1",
+                params![id],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?;
+        let Some(title) = title else {
+            return Err("The achievement could not be found.".into());
+        };
+        transaction.execute(
+            "DELETE FROM workspace_achievements WHERE id = ?1",
+            params![id],
+        )?;
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id, details_json)
+             VALUES ('achievement.deleted', 'achievement', ?1, json_object('title', ?2))",
+            params![id, title],
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn get_workspace_progress(
+        &self,
+        range_days: Option<i64>,
+    ) -> Result<WorkspaceProgressRecord, Box<dyn std::error::Error>> {
+        validate_progress_range(range_days)?;
+        let range_days = range_days.unwrap_or(0);
+        let mut statement = self.database.connection().prepare(
+            "SELECT a.id, a.event_type, a.entity_id, p.title, p.icon, a.created_at
+             FROM workspace_activity a LEFT JOIN workspace_pages p ON p.id = a.entity_id
+             WHERE a.entity_type = 'page'
+               AND a.event_type IN ('page.created', 'page.updated', 'page.reflected', 'page.revision_restored')
+               AND (?1 = 0 OR date(a.created_at) >= date('now', '-' || ?1 || ' days'))
+             ORDER BY a.created_at DESC, a.id DESC LIMIT 1000",
+        )?;
+        let rows = statement.query_map(params![range_days], |row| {
+            Ok(WorkspaceProgressEventRecord {
+                id: row.get(0)?,
+                event_type: row.get(1)?,
+                resource_id: row.get(2)?,
+                page_title: row.get(3)?,
+                page_icon: row.get(4)?,
+                created_at: row.get(5)?,
+                edit_count: 1,
+            })
+        })?;
+        let raw_events = rows.collect::<Result<Vec<_>, _>>()?;
+        let mut events: Vec<WorkspaceProgressEventRecord> = Vec::new();
+        for event in raw_events {
+            if event.event_type == "page.updated" {
+                let day = event.created_at.get(..10).unwrap_or(&event.created_at);
+                if let Some(previous) = events.iter_mut().find(|item| {
+                    item.event_type == "page.updated"
+                        && item.resource_id == event.resource_id
+                        && item.created_at.get(..10).unwrap_or(&item.created_at) == day
+                }) {
+                    previous.edit_count += 1;
+                    continue;
+                }
+            }
+            events.push(event);
+        }
+        let connection = self.database.connection();
+        let stats = WorkspaceProgressStatsRecord {
+            notes: connection.query_row(
+                "SELECT COUNT(*) FROM workspace_pages WHERE is_archived = 0",
+                [],
+                |row| row.get(0),
+            )?,
+            writing_sessions: connection.query_row(
+                "SELECT COUNT(*) FROM (
+                    SELECT entity_id, date(created_at) FROM workspace_activity
+                    WHERE entity_type = 'page' AND event_type = 'page.updated'
+                      AND (?1 = 0 OR date(created_at) >= date('now', '-' || ?1 || ' days'))
+                    GROUP BY entity_id, date(created_at)
+                 )",
+                params![range_days],
+                |row| row.get(0),
+            )?,
+            writing_days: connection.query_row(
+                "SELECT COUNT(DISTINCT date(created_at)) FROM workspace_activity
+                 WHERE entity_type = 'page' AND event_type = 'page.updated'
+                   AND (?1 = 0 OR date(created_at) >= date('now', '-' || ?1 || ' days'))",
+                params![range_days],
+                |row| row.get(0),
+            )?,
+            reflections: connection.query_row(
+                "SELECT COUNT(*) FROM workspace_note_reflections
+                 WHERE (?1 = 0 OR date(created_at) >= date('now', '-' || ?1 || ' days'))",
+                params![range_days],
+                |row| row.get(0),
+            )?,
+            revisions: connection.query_row(
+                "SELECT COUNT(*) FROM workspace_page_revisions
+                 WHERE (?1 = 0 OR date(created_at) >= date('now', '-' || ?1 || ' days'))",
+                params![range_days],
+                |row| row.get(0),
+            )?,
+            achievements: connection.query_row(
+                "SELECT COUNT(*) FROM workspace_achievements
+                 WHERE (?1 = 0 OR date(achieved_at) >= date('now', '-' || ?1 || ' days'))",
+                params![range_days],
+                |row| row.get(0),
+            )?,
+        };
+        let achievements = self.list_achievements(Some(range_days).filter(|days| *days > 0))?;
+        Ok(WorkspaceProgressRecord {
+            events,
+            achievements,
+            stats,
+        })
+    }
+
     pub fn list_reminders(
         &self,
         include_completed: bool,
@@ -1651,6 +2136,13 @@ impl WorkspaceRepository {
             updated_at: row.get(9)?,
         })
     }
+}
+
+fn validate_progress_range(range_days: Option<i64>) -> Result<(), Box<dyn std::error::Error>> {
+    if !matches!(range_days, None | Some(30) | Some(365)) {
+        return Err("Progress range must be all time, 30 days, or 12 months.".into());
+    }
+    Ok(())
 }
 
 fn validate_text(

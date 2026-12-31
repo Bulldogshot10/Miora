@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import {
     Archive, CalendarClock, CalendarDays, ClipboardList, Database, FilePlus2, FolderPlus, Heart, Inbox, Search, Save, PanelsTopLeft, BookOpen,
-    Trash2, Workflow,
+    History, Sparkles, Trash2, Workflow,
   } from "@lucide/svelte";
   import {
     archiveWorkspacePage,
@@ -10,6 +10,7 @@
     deleteWorkspacePage,
     getWorkspacePage,
     listWorkspacePages,
+    restoreWorkspacePage,
     saveWorkspacePage,
     searchWorkspacePages,
     setWorkspaceFavorite,
@@ -21,9 +22,13 @@
   import WorkspaceCanvas from "./WorkspaceCanvas.svelte";
   import WorkspaceCalendar from "./WorkspaceCalendar.svelte";
   import WorkspaceStudio from "./WorkspaceStudio.svelte";
+  import WorkspaceReviewQueue from "./WorkspaceReviewQueue.svelte";
+  import WorkspaceNoteReview from "./WorkspaceNoteReview.svelte";
+  import WorkspaceProgress from "./WorkspaceProgress.svelte";
+  import WorkspaceArchive from "./WorkspaceArchive.svelte";
   import { markdownToTiptapDocument, tiptapDocumentToMarkdown } from "$lib/workspace-markdown";
 
-  type Section = "pages" | "databases" | "canvas" | "calendar" | "forms" | "templates" | "reminders" | "automations" | "inbox";
+  type Section = "pages" | "databases" | "canvas" | "calendar" | "forms" | "templates" | "reminders" | "automations" | "inbox" | "review" | "progress" | "archive";
 
   let pages: WorkspacePage[] = [];
   let selectedId: number | null = null;
@@ -37,12 +42,20 @@
   let tagsText = "";
   let aliasesText = "";
   let importInput: HTMLInputElement | undefined;
+  let searchTimeout: number | undefined;
+  let searchSequence = 0;
+  let openPageSequence = 0;
 
   $: visiblePages = pages;
   $: searchLabel = search.trim() ? "Search results" : "Your pages";
 
   onMount(() => {
     void refresh();
+    return () => {
+      if (searchTimeout !== undefined) window.clearTimeout(searchTimeout);
+      searchSequence += 1;
+      openPageSequence += 1;
+    };
   });
 
   function documentToText(value: string): string {
@@ -158,21 +171,42 @@
   }
 
 
+  function queueSearch() {
+    if (searchTimeout !== undefined) window.clearTimeout(searchTimeout);
+    searchTimeout = window.setTimeout(() => {
+      searchTimeout = undefined;
+      void refresh();
+    }, 180);
+  }
+
   async function refresh() {
+    if (searchTimeout !== undefined) {
+      window.clearTimeout(searchTimeout);
+      searchTimeout = undefined;
+    }
+
+    const requestId = ++searchSequence;
+    const query = search.trim();
     error = "";
+
     try {
-      pages = search.trim() ? await searchWorkspacePages(search) : await listWorkspacePages();
+      const results = query ? await searchWorkspacePages(query) : await listWorkspacePages();
+      if (requestId !== searchSequence) return;
+      pages = results;
       if (selectedId !== null && !pages.some(page => page.id === selectedId)) {
+        openPageSequence += 1;
         selectedId = null;
         title = "";
         bodyText = "";
       }
     } catch (cause) {
+      if (requestId !== searchSequence) return;
       error = cause instanceof Error ? cause.message : String(cause);
     }
   }
 
   function navigate(section: Section) {
+    openPageSequence += 1;
     activeSection = section;
     error = "";
     message = "";
@@ -185,10 +219,36 @@
     }
   }
 
+  async function openPageFromFeature(id: number) {
+    openPageSequence += 1;
+    activeSection = "pages";
+    error = "";
+    message = "";
+    search = "";
+    selectedId = null;
+    title = "";
+    bodyText = "";
+    tagsText = "";
+    aliasesText = "";
+    const page = await getWorkspacePage(id);
+    if (!page) {
+      error = "Page not found.";
+      return;
+    }
+    if (page.isArchived) {
+      await restoreWorkspacePage(id);
+      message = "Restored from Archive";
+    }
+    await refresh();
+    await openPage(id);
+  }
+
   async function openPage(id: number) {
+    const requestId = ++openPageSequence;
     error = "";
     try {
       const page = await getWorkspacePage(id);
+      if (requestId !== openPageSequence) return;
       if (!page) throw new Error("Page not found.");
       selectedId = page.id;
       title = page.title;
@@ -198,6 +258,7 @@
       aliasesText = properties.aliases.join(", ");
       message = "";
     } catch (cause) {
+      if (requestId !== openPageSequence) return;
       error = cause instanceof Error ? cause.message : String(cause);
     }
   }
@@ -306,48 +367,60 @@
     </div>
 
     <nav class="workspace-section-nav" aria-label="Workspace sections">
-      <button class:active={activeSection === "pages"} type="button" onclick={() => navigate("pages")}>
+      <button class:active={activeSection === "pages"} aria-current={activeSection === "pages" ? "page" : undefined} type="button" onclick={() => navigate("pages")}>
         <FilePlus2 size={16} />
         <span>Pages</span>
       </button>
-      <button class:active={activeSection === "databases"} type="button" onclick={() => navigate("databases")}>
+      <button class:active={activeSection === "databases"} aria-current={activeSection === "databases" ? "page" : undefined} type="button" onclick={() => navigate("databases")}>
         <Database size={16} />
         <span>Databases</span>
       </button>
-      <button class:active={activeSection === "canvas"} type="button" onclick={() => navigate("canvas")}>
+      <button class:active={activeSection === "canvas"} aria-current={activeSection === "canvas" ? "page" : undefined} type="button" onclick={() => navigate("canvas")}>
         <PanelsTopLeft size={16} />
         <span>Canvas</span>
       </button>
-      <button class:active={activeSection === "calendar"} type="button" onclick={() => navigate("calendar")}>
+      <button class:active={activeSection === "calendar"} aria-current={activeSection === "calendar" ? "page" : undefined} type="button" onclick={() => navigate("calendar")}>
         <CalendarDays size={16} />
         <span>Calendar</span>
       </button>
-      <button class:active={activeSection === "forms"} type="button" onclick={() => navigate("forms")}>
+      <button class:active={activeSection === "forms"} aria-current={activeSection === "forms" ? "page" : undefined} type="button" onclick={() => navigate("forms")}>
         <ClipboardList size={16} />
         <span>Forms</span>
       </button>
-      <button class:active={activeSection === "templates"} type="button" onclick={() => navigate("templates")}>
+      <button class:active={activeSection === "templates"} aria-current={activeSection === "templates" ? "page" : undefined} type="button" onclick={() => navigate("templates")}>
         <BookOpen size={16} />
         <span>Templates</span>
       </button>
-      <button class:active={activeSection === "reminders"} type="button" onclick={() => navigate("reminders")}>
+      <button class:active={activeSection === "reminders"} aria-current={activeSection === "reminders" ? "page" : undefined} type="button" onclick={() => navigate("reminders")}>
         <CalendarClock size={16} />
         <span>Reminders</span>
       </button>
-      <button class:active={activeSection === "automations"} type="button" onclick={() => navigate("automations")}>
+      <button class:active={activeSection === "automations"} aria-current={activeSection === "automations" ? "page" : undefined} type="button" onclick={() => navigate("automations")}>
         <Workflow size={16} />
         <span>Automations</span>
       </button>
-      <button class:active={activeSection === "inbox"} type="button" onclick={() => navigate("inbox")}>
+      <button class:active={activeSection === "inbox"} aria-current={activeSection === "inbox" ? "page" : undefined} type="button" onclick={() => navigate("inbox")}>
         <Inbox size={16} />
         <span>Inbox</span>
+      </button>
+      <button class:active={activeSection === "review"} aria-current={activeSection === "review" ? "page" : undefined} type="button" onclick={() => navigate("review")}>
+        <Sparkles size={16} />
+        <span>Review notes</span>
+      </button>
+      <button class:active={activeSection === "progress"} aria-current={activeSection === "progress" ? "page" : undefined} type="button" onclick={() => navigate("progress")}>
+        <History size={16} />
+        <span>Your progress</span>
+      </button>
+      <button class:active={activeSection === "archive"} aria-current={activeSection === "archive" ? "page" : undefined} type="button" onclick={() => navigate("archive")}>
+        <Archive size={16} />
+        <span>Archive</span>
       </button>
     </nav>
 
     {#if activeSection === "pages"}
       <label class="workspace-search">
         <Search size={17} />
-        <input bind:value={search} oninput={refresh} placeholder="Search your pages" aria-label="Search pages" />
+        <input bind:value={search} oninput={queueSearch} placeholder="Search your pages" aria-label="Search pages" />
       </label>
 
       <div class="workspace-page-list">
@@ -454,6 +527,7 @@
             </button>
           </div>
         </div>
+        <WorkspaceNoteReview pageId={selectedId} {title} icon="📄" />
         <WorkspacePageExtras pageId={selectedId} onRestored={refreshSelectedPage} />
       {/if}
     {:else}
@@ -465,6 +539,12 @@
         <WorkspaceCalendar />
       {:else if activeSection === "forms" || activeSection === "templates"}
         <WorkspaceStudio section={activeSection} />
+      {:else if activeSection === "review"}
+        <WorkspaceReviewQueue onOpenPage={openPageFromFeature} />
+      {:else if activeSection === "progress"}
+        <WorkspaceProgress onOpenPage={openPageFromFeature} />
+      {:else if activeSection === "archive"}
+        <WorkspaceArchive onOpenPage={openPageFromFeature} onRestored={() => void refresh()} />
       {:else}
         <WorkspacePlanner section={activeSection as "reminders" | "automations" | "inbox"} />
       {/if}

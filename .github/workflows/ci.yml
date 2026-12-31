@@ -604,7 +604,7 @@ jobs:
 
           if [ -d "$RUNNER_TEMP/miora-gradle-lockfiles" ]; then
             tauri_android_dir="$(node web/scripts/tauri-android-project-dir.mjs)"
-            notification_android_dir="$(node web/scripts/tauri-android-project-dir.mjs" tauri-plugin-notification)"
+            notification_android_dir="$(node web/scripts/tauri-android-project-dir.mjs tauri-plugin-notification)"
             while IFS= read -r -d '' file; do
               relative_path="${file#"$RUNNER_TEMP/miora-gradle-lockfiles/"}"
               if [ "$relative_path" = "external/tauri-android/gradle.lockfile" ]; then

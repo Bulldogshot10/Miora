@@ -21,6 +21,8 @@
   let savingComment = false;
   let error = "";
   let message = "";
+  let refreshSequence = 0;
+  let lastRequestedPageId: number | null = null;
 
   $: if (pageId) void refresh();
 
@@ -32,19 +34,31 @@
   }
 
   async function refresh() {
+    const requestId = ++refreshSequence;
+    const requestedPageId = pageId;
+    if (lastRequestedPageId !== requestedPageId) {
+      lastRequestedPageId = requestedPageId;
+      draft = "";
+      message = "";
+      comments = [];
+      revisions = [];
+    }
     loading = true;
     error = "";
+
     try {
       const [nextComments, nextRevisions] = await Promise.all([
-        listPageComments(pageId),
-        listPageRevisions(pageId),
+        listPageComments(requestedPageId),
+        listPageRevisions(requestedPageId),
       ]);
+      if (requestId !== refreshSequence || requestedPageId !== pageId) return;
       comments = nextComments;
       revisions = nextRevisions;
     } catch (cause) {
+      if (requestId !== refreshSequence || requestedPageId !== pageId) return;
       error = cause instanceof Error ? cause.message : String(cause);
     } finally {
-      loading = false;
+      if (requestId === refreshSequence && requestedPageId === pageId) loading = false;
     }
   }
 
@@ -52,10 +66,14 @@
     if (!draft.trim() || savingComment) return;
     savingComment = true;
     error = "";
+    const requestedPageId = pageId;
     try {
-      await createPageComment(pageId, draft.trim());
+      await createPageComment(requestedPageId, draft.trim());
+      if (requestedPageId !== pageId) return;
       draft = "";
-      comments = await listPageComments(pageId);
+      const nextComments = await listPageComments(requestedPageId);
+      if (requestedPageId !== pageId) return;
+      comments = nextComments;
       message = "Comment saved locally.";
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
@@ -65,17 +83,22 @@
   }
 
   async function toggleResolved(comment: WorkspaceComment) {
+    const requestedPageId = pageId;
     try {
       await setPageCommentResolved(comment.id, !comment.isResolved);
-      comments = await listPageComments(pageId);
+      const nextComments = await listPageComments(requestedPageId);
+      if (requestedPageId !== pageId) return;
+      comments = nextComments;
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
     }
   }
 
   async function removeComment(comment: WorkspaceComment) {
+    const requestedPageId = pageId;
     try {
       await deletePageComment(comment.id);
+      if (requestedPageId !== pageId) return;
       comments = comments.filter(item => item.id !== comment.id);
       message = "Comment deleted.";
     } catch (cause) {
@@ -86,8 +109,10 @@
   async function restore(revision: WorkspacePageRevision) {
     if (!window.confirm("Restore this version? The current page will be kept in history.")) return;
     error = "";
+    const requestedPageId = pageId;
     try {
-      await restorePageRevision(pageId, revision.id);
+      await restorePageRevision(requestedPageId, revision.id);
+      if (requestedPageId !== pageId) return;
       await onRestored();
       await refresh();
       message = "Previous version restored.";
