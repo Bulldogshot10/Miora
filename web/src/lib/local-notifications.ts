@@ -33,6 +33,13 @@ export function supportsScheduledNotifications(): boolean {
   return isTauriApp() && typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 }
 
+export async function isNotificationPermissionGranted(): Promise<boolean> {
+  if (!isTauriApp()) {
+    return typeof Notification !== "undefined" && Notification.permission === "granted";
+  }
+  return isPermissionGranted();
+}
+
 function notificationId(offset: number, recordId: number): number {
   const value = offset + recordId;
   if (!Number.isSafeInteger(value) || value <= 0 || value > 2_147_483_647) {
@@ -114,7 +121,7 @@ export async function scheduleWorkspaceNotification(
     : automationNotificationId(item.id);
 
   await cancel([id]).catch(() => undefined);
-  sendNotification({
+  await sendNotification({
     id,
     title: item.title,
     body: item.body,
