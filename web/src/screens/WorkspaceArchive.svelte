@@ -184,7 +184,7 @@
   </p>
 
   {#if pendingDelete}
-    <div class="workspace-feature-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget && !busy) pendingDelete = null; }}>
+    <div class="workspace-feature-backdrop" role="presentation">
       <section class="workspace-feature-dialog" role="dialog" aria-modal="true" aria-labelledby="archive-delete-title">
         <header><div><p class="workspace-eyebrow">PERMANENT ACTION</p><h3 id="archive-delete-title">Delete this {pendingDelete.kind === "notes" ? "note" : "database"} forever?</h3><p>“{pendingDelete.title}” and its related content will be permanently removed. This cannot be undone.</p></div></header>
         <footer>
