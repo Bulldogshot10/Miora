@@ -2747,4 +2747,72 @@ mod tests {
         }
     }
 
+    #[test]
+    fn workspace_creation_rolls_back_when_activity_record_fails() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("miora-workspace-atomic-create-{nonce}.sqlite3"));
+        let store = WorkspaceRepository::open(&path, &[0xD8; 32]).unwrap();
+
+        store.database.connection().execute_batch(
+            "CREATE TRIGGER fail_workspace_activity
+             BEFORE INSERT ON workspace_activity
+             BEGIN
+                SELECT RAISE(ABORT, 'simulated activity log failure');
+             END;",
+        ).unwrap();
+
+        assert!(store
+            .create_event(
+                "Atomic event",
+                "",
+                "2099-12-31T09:00:00Z",
+                None,
+                "default",
+            )
+            .is_err());
+        assert!(store
+            .create_reminder(
+                "Atomic reminder",
+                "",
+                "2099-12-31T10:00:00Z",
+                "{}",
+            )
+            .is_err());
+        assert!(store
+            .create_automation("Atomic automation", true, "{}", "[]")
+            .is_err());
+        assert!(store
+            .create_form("Atomic form", "", r#"{"fields":[]}"#)
+            .is_err());
+        assert!(store
+            .create_template("Atomic template", "", r#"{"title":"Template"}"#)
+            .is_err());
+
+        for table in [
+            "workspace_events",
+            "workspace_reminders",
+            "workspace_automations",
+            "workspace_forms",
+            "workspace_templates",
+        ] {
+            let count: i64 = store.database.connection().query_row(
+                &format!("SELECT COUNT(*) FROM {table}"),
+                [],
+                |row| row.get(0),
+            ).unwrap();
+            assert_eq!(count, 0, "{table} kept a partially created record");
+        }
+
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+        for suffix in ["-wal", "-shm"] {
+            let mut sidecar = path.as_os_str().to_os_string();
+            sidecar.push(suffix);
+            let _ = std::fs::remove_file(std::path::PathBuf::from(sidecar));
+        }
+    }
+
 }
