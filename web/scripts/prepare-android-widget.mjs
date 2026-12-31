@@ -2,7 +2,7 @@ import { access, copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getTauriAndroidProjectDir } from "./tauri-android-project-dir.mjs";
+import { getTauriAndroidProjectDir, getTauriNotificationAndroidProjectDir } from "./tauri-android-project-dir.mjs";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const webDir = resolve(scriptDir, "..");
@@ -485,9 +485,15 @@ const buildscriptGradleLockCount = gradleLockFiles.filter((entry) =>
 ).length;
 const hasGradleLocks = gradleLockFiles.length > 0;
 const tauriAndroidLockRelativePath = "external/tauri-android/gradle.lockfile";
+const tauriNotificationAndroidLockRelativePath =
+  "external/tauri-plugin-notification/gradle.lockfile";
 const tauriAndroidProjectDir =
   hasGradleLocks && gradleLockFiles.includes(tauriAndroidLockRelativePath)
     ? getTauriAndroidProjectDir(webDir)
+    : null;
+const tauriNotificationAndroidProjectDir =
+  hasGradleLocks && gradleLockFiles.includes(tauriNotificationAndroidLockRelativePath)
+    ? getTauriNotificationAndroidProjectDir(webDir)
     : null;
 
 if (hasGradleLocks) {
@@ -519,6 +525,11 @@ if (hasGradleLocks) {
         throw new Error("Could not locate the Tauri Android Gradle project for its lockfile.");
       }
       await copyFile(source, resolve(tauriAndroidProjectDir, "gradle.lockfile"));
+    } else if (relativePath === tauriNotificationAndroidLockRelativePath) {
+      if (!tauriNotificationAndroidProjectDir) {
+        throw new Error("Could not locate the Tauri notification Android Gradle project for its lockfile.");
+      }
+      await copyFile(source, resolve(tauriNotificationAndroidProjectDir, "gradle.lockfile"));
     } else {
       const destination = resolve(webDir, "src-tauri/gen/android", relativePath);
       await mkdir(dirname(destination), { recursive: true });
