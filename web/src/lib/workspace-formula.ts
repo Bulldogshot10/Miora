@@ -168,8 +168,13 @@ class FormulaParser {
         return a === null || a === undefined || a === "";
       case "contains":
         return String(a ?? "").includes(String(b ?? ""));
-      case "round":
-        return Number(Number(a).toFixed(Number(b) || 0));
+      case "round": {
+        const digits = b === undefined || b === null ? 0 : Number(b);
+        if (!Number.isInteger(digits) || digits < 0 || digits > 20) {
+          throw new Error("round precision must be an integer between 0 and 20.");
+        }
+        return Number(Number(a).toFixed(digits));
+      }
       case "abs":
         return Math.abs(Number(a));
       case "min":
