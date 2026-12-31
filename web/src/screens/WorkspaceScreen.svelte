@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import {
-    Archive, Bell, CalendarClock, FilePlus2, Heart, Inbox, Search, Save,
+    Archive, CalendarClock, FilePlus2, Heart, Inbox, Search, Save,
     Trash2, Workflow,
   } from "@lucide/svelte";
   import {
