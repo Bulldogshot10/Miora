@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import {
-    BookTemplate, Check, FilePlus2, FileText, Plus, Trash2,
+    BookOpen, Check, FilePlus2, FileText, Plus, Trash2,
   } from "@lucide/svelte";
   import {
     createWorkspaceForm,
@@ -315,7 +315,7 @@
               <label>
                 <span>{field.label}{field.required ? " *" : ""}</span>
                 {#if field.type === "checkbox"}
-                  <input type="checkbox" bind:checked={submissionValues[field.id]} />
+                  <input type="checkbox" checked={Boolean(submissionValues[field.id])} onchange={(event) => { submissionValues = { ...submissionValues, [field.id]: event.currentTarget.checked }; }} />
                 {:else if field.type === "select"}
                   <select bind:value={submissionValues[field.id]}>
                     <option value="">Choose...</option>
@@ -340,7 +340,7 @@
   {:else}
     <div class="workspace-studio-grid">
       <form class="workspace-studio-form" onsubmit={(event) => { event.preventDefault(); void createTemplate(); }}>
-        <h3><BookTemplate size={17} /> New page template</h3>
+        <h3><BookOpen size={17} /> New page template</h3>
         <label><span>Template name</span><input bind:value={templateName} required maxlength="120" placeholder="Weekly review" /></label>
         <label><span>Description</span><input bind:value={templateDescription} maxlength="1000" placeholder="Reusable weekly planning page" /></label>
         <label><span>Page title</span><input bind:value={templateTitle} required maxlength="160" placeholder="Weekly review" /></label>
