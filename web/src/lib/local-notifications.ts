@@ -130,7 +130,7 @@ export async function scheduleWorkspaceNotification(
     ? reminderNotificationId(item.id)
     : automationNotificationId(item.id);
 
-  await cancel([id]).catch(() => undefined);
+  await cancel([id]);
 
   // The single-notification "show" command schedules an AlarmManager entry but
   // does not persist it in the Android plugin's notification store. "batch"
@@ -192,9 +192,16 @@ async function resyncWorkspaceSchedulesInternal(): Promise<void> {
     if (repeat === "none" && new Date(reminder.dueAt).getTime() <= Date.now()) continue;
 
     const expectedId = reminderNotificationId(reminder.id);
-    if (pendingIds.has(expectedId)) continue;
-
     try {
+      if (pendingIds.has(expectedId)) {
+        // The native alarm may have been created before the DB metadata write
+        // failed. Reconcile the stored id instead of leaving a false UI status.
+        if (reminder.notificationId !== expectedId) {
+          await setWorkspaceReminderNotificationId(reminder.id, expectedId);
+        }
+        continue;
+      }
+
       const id = await scheduleWorkspaceNotification("reminder", {
         id: reminder.id,
         title: "Miora reminder: " + reminder.title,
@@ -214,7 +221,6 @@ async function resyncWorkspaceSchedulesInternal(): Promise<void> {
   for (const automation of automations) {
     if (!automation.enabled) continue;
     const expectedId = automationNotificationId(automation.id);
-    if (pendingIds.has(expectedId)) continue;
 
     try {
       const trigger = JSON.parse(automation.triggerJson) as { at?: string; repeat?: RepeatFrequency };
@@ -222,6 +228,14 @@ async function resyncWorkspaceSchedulesInternal(): Promise<void> {
       const actions = JSON.parse(automation.actionsJson) as Array<{ type?: string; title?: string; body?: string }>;
       const notify = actions.find(action => action.type === "notify");
       if (!trigger.at || !notify) continue;
+
+      if (pendingIds.has(expectedId)) {
+        if (automation.notificationId !== expectedId || automation.nextRunAt !== trigger.at) {
+          await setWorkspaceAutomationNotification(automation.id, expectedId, trigger.at);
+        }
+        continue;
+      }
+
       if (repeat === "none" && new Date(trigger.at).getTime() <= Date.now()) continue;
 
       const id = await scheduleWorkspaceNotification("automation", {
@@ -243,7 +257,7 @@ async function resyncWorkspaceSchedulesInternal(): Promise<void> {
 
 export async function cancelWorkspaceNotification(id: number | null | undefined): Promise<void> {
   if (!id || !supportsScheduledNotifications()) return;
-  await cancel([id]).catch(() => undefined);
+  await cancel([id]);
 }
 
 export async function showWorkspaceNotification(title: string, body: string): Promise<void> {
