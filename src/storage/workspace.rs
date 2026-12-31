@@ -675,10 +675,15 @@ impl WorkspaceRepository {
         to: Option<&str>,
     ) -> Result<Vec<WorkspaceEventRecord>, Box<dyn std::error::Error>> {
         let from = from
-            .map(|value| validate_timestamp(value, "Event range start").map(|timestamp| timestamp.to_string()))
+            .map(|value| {
+                validate_timestamp(value, "Event range start")
+                    .map(|timestamp| timestamp.to_string())
+            })
             .transpose()?;
         let to = to
-            .map(|value| validate_timestamp(value, "Event range end").map(|timestamp| timestamp.to_string()))
+            .map(|value| {
+                validate_timestamp(value, "Event range end").map(|timestamp| timestamp.to_string())
+            })
             .transpose()?;
         let mut statement = self.database.connection().prepare(
             "SELECT id, title, description, starts_at, ends_at, color, created_at, updated_at
@@ -2692,13 +2697,7 @@ mod tests {
             )
             .unwrap();
         store
-            .create_event(
-                "Earlier event",
-                "",
-                "2099-12-31T06:30:00Z",
-                None,
-                "default",
-            )
+            .create_event("Earlier event", "", "2099-12-31T06:30:00Z", None, "default")
             .unwrap();
 
         store
@@ -2712,10 +2711,7 @@ mod tests {
             .unwrap();
 
         let events = store
-            .list_events(
-                Some("2099-12-31T07:00:00Z"),
-                Some("2099-12-31T09:00:00Z"),
-            )
+            .list_events(Some("2099-12-31T07:00:00Z"), Some("2099-12-31T09:00:00Z"))
             .unwrap();
         assert_eq!(events.len(), 2);
         assert_eq!(events[0].title, "Overnight event");
@@ -2753,43 +2749,47 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let path = std::env::temp_dir().join(format!("miora-workspace-atomic-create-{nonce}.sqlite3"));
+        let path =
+            std::env::temp_dir().join(format!("miora-workspace-atomic-create-{nonce}.sqlite3"));
         let store = WorkspaceRepository::open(&path, &[0xD8; 32]).unwrap();
 
-        store.database.connection().execute_batch(
-            "CREATE TRIGGER fail_workspace_activity
+        store
+            .database
+            .connection()
+            .execute_batch(
+                "CREATE TRIGGER fail_workspace_activity
              BEFORE INSERT ON workspace_activity
              BEGIN
                 SELECT RAISE(ABORT, 'simulated activity log failure');
              END;",
-        ).unwrap();
+            )
+            .unwrap();
 
-        assert!(store
-            .create_event(
-                "Atomic event",
-                "",
-                "2099-12-31T09:00:00Z",
-                None,
-                "default",
-            )
-            .is_err());
-        assert!(store
-            .create_reminder(
-                "Atomic reminder",
-                "",
-                "2099-12-31T10:00:00Z",
-                "{}",
-            )
-            .is_err());
-        assert!(store
-            .create_automation("Atomic automation", true, "{}", "[]")
-            .is_err());
-        assert!(store
-            .create_form("Atomic form", "", r#"{"fields":[]}"#)
-            .is_err());
-        assert!(store
-            .create_template("Atomic template", "", r#"{"title":"Template"}"#)
-            .is_err());
+        assert!(
+            store
+                .create_event("Atomic event", "", "2099-12-31T09:00:00Z", None, "default",)
+                .is_err()
+        );
+        assert!(
+            store
+                .create_reminder("Atomic reminder", "", "2099-12-31T10:00:00Z", "{}",)
+                .is_err()
+        );
+        assert!(
+            store
+                .create_automation("Atomic automation", true, "{}", "[]")
+                .is_err()
+        );
+        assert!(
+            store
+                .create_form("Atomic form", "", r#"{"fields":[]}"#)
+                .is_err()
+        );
+        assert!(
+            store
+                .create_template("Atomic template", "", r#"{"title":"Template"}"#)
+                .is_err()
+        );
 
         for table in [
             "workspace_events",
@@ -2798,11 +2798,13 @@ mod tests {
             "workspace_forms",
             "workspace_templates",
         ] {
-            let count: i64 = store.database.connection().query_row(
-                &format!("SELECT COUNT(*) FROM {table}"),
-                [],
-                |row| row.get(0),
-            ).unwrap();
+            let count: i64 = store
+                .database
+                .connection()
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                    row.get(0)
+                })
+                .unwrap();
             assert_eq!(count, 0, "{table} kept a partially created record");
         }
 
@@ -2814,5 +2816,4 @@ mod tests {
             let _ = std::fs::remove_file(std::path::PathBuf::from(sidecar));
         }
     }
-
 }
