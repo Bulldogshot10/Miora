@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import {
     ArrowRight, FilePlus2, Link2, Save, Trash2, X,
   } from "@lucide/svelte";
@@ -31,7 +32,6 @@
 
   $: selectedNode = nodes.find(node => node.id === selectedId) ?? null;
 
-  import { onMount } from "svelte";
   onMount(() => {
     void refresh();
   });
