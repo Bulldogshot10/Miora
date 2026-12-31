@@ -121,7 +121,7 @@ export async function scheduleWorkspaceNotification(
     : automationNotificationId(item.id);
 
   await cancel([id]).catch(() => undefined);
-  await sendNotification({
+  sendNotification({
     id,
     title: item.title,
     body: item.body,
