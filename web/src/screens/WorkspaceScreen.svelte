@@ -39,6 +39,7 @@
   let importInput: HTMLInputElement | undefined;
   let searchTimeout: number | undefined;
   let searchSequence = 0;
+  let openPageSequence = 0;
 
   $: visiblePages = pages;
   $: searchLabel = search.trim() ? "Search results" : "Your pages";
@@ -48,6 +49,7 @@
     return () => {
       if (searchTimeout !== undefined) window.clearTimeout(searchTimeout);
       searchSequence += 1;
+      openPageSequence += 1;
     };
   });
 
@@ -187,6 +189,7 @@
       if (requestId !== searchSequence) return;
       pages = results;
       if (selectedId !== null && !pages.some(page => page.id === selectedId)) {
+        openPageSequence += 1;
         selectedId = null;
         title = "";
         bodyText = "";
@@ -198,6 +201,7 @@
   }
 
   function navigate(section: Section) {
+    openPageSequence += 1;
     activeSection = section;
     error = "";
     message = "";
@@ -211,9 +215,11 @@
   }
 
   async function openPage(id: number) {
+    const requestId = ++openPageSequence;
     error = "";
     try {
       const page = await getWorkspacePage(id);
+      if (requestId !== openPageSequence) return;
       if (!page) throw new Error("Page not found.");
       selectedId = page.id;
       title = page.title;
@@ -223,6 +229,7 @@
       aliasesText = properties.aliases.join(", ");
       message = "";
     } catch (cause) {
+      if (requestId !== openPageSequence) return;
       error = cause instanceof Error ? cause.message : String(cause);
     }
   }
