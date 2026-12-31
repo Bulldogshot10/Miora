@@ -142,7 +142,12 @@
   }
 
   function startDrag(event: DragEvent, node: WorkspaceCanvasNode) {
-    dragOffset = { x: event.offsetX, y: event.offsetY };
+    const card = event.currentTarget as HTMLElement;
+    const bounds = card.getBoundingClientRect();
+    dragOffset = {
+      x: event.clientX - bounds.left,
+      y: event.clientY - bounds.top,
+    };
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData("text/plain", String(node.id));
