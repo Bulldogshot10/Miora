@@ -215,6 +215,29 @@ impl WorkspaceRepository {
     }
 
 
+
+#[derive(Debug, Clone)]
+pub struct WorkspacePageRevisionRecord {
+    pub id: i64,
+    pub page_id: i64,
+    pub title: String,
+    pub body_json: String,
+    pub properties_json: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct WorkspaceCommentRecord {
+    pub id: i64,
+    pub page_id: i64,
+    pub parent_id: Option<i64>,
+    pub author_label: String,
+    pub body: String,
+    pub is_resolved: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct WorkspaceReminderRecord {
     pub id: i64,
@@ -251,6 +274,200 @@ pub struct WorkspaceNotificationRecord {
 }
 
 impl WorkspaceRepository {
+
+    pub fn list_page_revisions(
+        &self,
+        page_id: i64,
+    ) -> Result<Vec<WorkspacePageRevisionRecord>, Box<dyn std::error::Error>> {
+        let mut statement = self.database.connection().prepare(
+            "SELECT id, page_id, title, body_json, properties_json, created_at
+             FROM workspace_page_revisions
+             WHERE page_id = ?1
+             ORDER BY created_at DESC, id DESC
+             LIMIT 50",
+        )?;
+        let rows = statement.query_map(params![page_id], |row| {
+            Ok(WorkspacePageRevisionRecord {
+                id: row.get(0)?,
+                page_id: row.get(1)?,
+                title: row.get(2)?,
+                body_json: row.get(3)?,
+                properties_json: row.get(4)?,
+                created_at: row.get(5)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn restore_page_revision(
+        &self,
+        page_id: i64,
+        revision_id: i64,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let current = transaction.query_row(
+            "SELECT title, body_json, properties_json
+             FROM workspace_pages WHERE id = ?1",
+            params![page_id],
+            |row| Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            )),
+        ).optional()?;
+        let Some((current_title, current_body, current_properties)) = current else {
+            return Err("The page could not be found.".into());
+        };
+
+        let revision = transaction.query_row(
+            "SELECT title, body_json, properties_json
+             FROM workspace_page_revisions
+             WHERE id = ?1 AND page_id = ?2",
+            params![revision_id, page_id],
+            |row| Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            )),
+        ).optional()?;
+        let Some((title, body_json, properties_json)) = revision else {
+            return Err("The selected page revision could not be found.".into());
+        };
+
+        transaction.execute(
+            "INSERT INTO workspace_page_revisions
+                (page_id, title, body_json, properties_json)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![page_id, current_title, current_body, current_properties],
+        )?;
+        transaction.execute(
+            "UPDATE workspace_pages
+             SET title = ?1, body_json = ?2, properties_json = ?3,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?4",
+            params![title, body_json, properties_json, page_id],
+        )?;
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id, details_json)
+             VALUES ('page.revision_restored', 'page', ?1, json_object('revisionId', ?2))",
+            params![page_id, revision_id],
+        )?;
+        transaction.execute(
+            "DELETE FROM workspace_page_revisions
+             WHERE page_id = ?1 AND id IN (
+                SELECT id FROM workspace_page_revisions
+                WHERE page_id = ?1
+                ORDER BY created_at DESC, id DESC
+                LIMIT -1 OFFSET 50
+             )",
+            params![page_id],
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn list_comments(
+        &self,
+        page_id: i64,
+    ) -> Result<Vec<WorkspaceCommentRecord>, Box<dyn std::error::Error>> {
+        let mut statement = self.database.connection().prepare(
+            "SELECT id, page_id, parent_id, author_label, body, is_resolved, created_at, updated_at
+             FROM workspace_comments
+             WHERE page_id = ?1
+             ORDER BY created_at ASC, id ASC
+             LIMIT 500",
+        )?;
+        let rows = statement.query_map(params![page_id], |row| {
+            Ok(WorkspaceCommentRecord {
+                id: row.get(0)?,
+                page_id: row.get(1)?,
+                parent_id: row.get(2)?,
+                author_label: row.get(3)?,
+                body: row.get(4)?,
+                is_resolved: row.get::<_, i64>(5)? != 0,
+                created_at: row.get(6)?,
+                updated_at: row.get(7)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn create_comment(
+        &self,
+        page_id: i64,
+        parent_id: Option<i64>,
+        author_label: &str,
+        body: &str,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        let author = validate_text(author_label, "Comment author", 80)?;
+        let body = validate_text(body, "Comment", 4_000)?;
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let page_exists: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM workspace_pages WHERE id = ?1 AND is_archived = 0)",
+            params![page_id],
+            |row| row.get(0),
+        )?;
+        if !page_exists {
+            return Err("The page could not be found.".into());
+        }
+        if let Some(parent_id) = parent_id {
+            let parent_exists: bool = transaction.query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM workspace_comments WHERE id = ?1 AND page_id = ?2
+                )",
+                params![parent_id, page_id],
+                |row| row.get(0),
+            )?;
+            if !parent_exists {
+                return Err("The parent comment does not belong to this page.".into());
+            }
+        }
+        transaction.execute(
+            "INSERT INTO workspace_comments (page_id, parent_id, author_label, body)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![page_id, parent_id, author, body],
+        )?;
+        let id = transaction.last_insert_rowid();
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('comment.created', 'comment', ?1)",
+            params![id],
+        )?;
+        transaction.commit()?;
+        Ok(id)
+    }
+
+    pub fn set_comment_resolved(
+        &self,
+        id: i64,
+        resolved: bool,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let changed = self.database.connection().execute(
+            "UPDATE workspace_comments
+             SET is_resolved = ?1, updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?2",
+            params![if resolved { 1_i64 } else { 0_i64 }, id],
+        )?;
+        if changed == 0 {
+            return Err("The comment could not be found.".into());
+        }
+        Ok(())
+    }
+
+    pub fn delete_comment(
+        &self,
+        id: i64,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let changed = self.database.connection().execute(
+            "DELETE FROM workspace_comments WHERE id = ?1",
+            params![id],
+        )?;
+        if changed == 0 {
+            return Err("The comment could not be found.".into());
+        }
+        Ok(())
+    }
+
     pub fn list_reminders(&self, include_completed: bool) -> Result<Vec<WorkspaceReminderRecord>, Box<dyn std::error::Error>> {
         let mut statement = self.database.connection().prepare(
             "SELECT id, title, body, due_at, completed_at, repeat_rule_json, notification_id, created_at
@@ -699,6 +916,46 @@ mod tests {
 
         assert_eq!(store.delete_automation(automation_id).unwrap(), Some(1_500_000_456));
         assert_eq!(store.delete_reminder(reminder_id).unwrap(), Some(1_000_000_123));
+
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+        for suffix in ["-wal", "-shm"] {
+            let mut sidecar = path.as_os_str().to_os_string();
+            sidecar.push(suffix);
+            let _ = std::fs::remove_file(std::path::PathBuf::from(sidecar));
+        }
+    }
+
+
+    #[test]
+    fn page_revisions_can_be_restored_and_comments_can_be_resolved() {
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("miora-workspace-revisions-{nonce}.sqlite3"));
+        let store = WorkspaceRepository::open(&path, &[0xA6; 32]).unwrap();
+
+        let page_id = store.create_page("Version one", None).unwrap();
+        store.save_page(
+            page_id,
+            "Version two",
+            "📝",
+            r#"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"second"}]}]}"#,
+            r#"{"tags":["draft"]}"#,
+        ).unwrap();
+        let revisions = store.list_page_revisions(page_id).unwrap();
+        assert_eq!(revisions.len(), 1);
+        assert_eq!(revisions[0].title, "Version one");
+
+        store.restore_page_revision(page_id, revisions[0].id).unwrap();
+        let restored = store.get_page(page_id).unwrap().unwrap();
+        assert_eq!(restored.title, "Version one");
+        assert_eq!(store.list_page_revisions(page_id).unwrap().len(), 2);
+
+        let comment_id = store.create_comment(page_id, None, "You", "Review this paragraph.").unwrap();
+        assert_eq!(store.list_comments(page_id).unwrap().len(), 1);
+        store.set_comment_resolved(comment_id, true).unwrap();
+        assert!(store.list_comments(page_id).unwrap()[0].is_resolved);
+        store.delete_comment(comment_id).unwrap();
+        assert!(store.list_comments(page_id).unwrap().is_empty());
 
         drop(store);
         let _ = std::fs::remove_file(&path);
