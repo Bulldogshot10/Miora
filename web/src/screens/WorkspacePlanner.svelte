@@ -93,6 +93,23 @@
       : value;
   }
 
+  function describeError(cause: unknown): string {
+    if (cause instanceof Error && cause.message) return cause.message;
+    if (typeof cause === "string") return cause;
+    if (cause && typeof cause === "object") {
+      const value = cause as Record<string, unknown>;
+      for (const key of ["message", "error", "reason", "detail"]) {
+        const candidate = value[key];
+        if (typeof candidate === "string" && candidate.trim()) return candidate;
+        if (candidate && typeof candidate === "object") {
+          try { return JSON.stringify(candidate); } catch { /* use outer object below */ }
+        }
+      }
+      try { return JSON.stringify(cause); } catch { /* fall through */ }
+    }
+    return String(cause);
+  }
+
   async function refresh() {
     loading = true;
     error = "";
@@ -107,7 +124,7 @@
         notifications = await listWorkspaceNotifications();
       }
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     } finally {
       loading = false;
     }
@@ -118,39 +135,60 @@
     busy = true;
     error = "";
     message = "";
+    let createdId: number | null = null;
     try {
       const dueAt = toIso(reminderDateTime);
+      const title = reminderTitle.trim();
+      const body = reminderBody.trim();
       const rule = {
         frequency: reminderRepeat,
         localTime: reminderDateTime.slice(11, 16),
         localDate: reminderDateTime.slice(0, 10),
       };
-      const id = await createWorkspaceReminder({
-        title: reminderTitle.trim(),
-        body: reminderBody.trim(),
+      createdId = await createWorkspaceReminder({
+        title,
+        body,
         dueAt,
         repeatRuleJson: JSON.stringify(rule),
       });
-      const notificationId = await scheduleWorkspaceNotification("reminder", {
-        id,
-        title: "Miora reminder: " + reminderTitle.trim(),
-        body: reminderBody.trim() || "Your reminder is due.",
-        dueAt,
-        repeat: reminderRepeat,
-      });
+
+      let notificationError = "";
+      let notificationId: number | null = null;
+      try {
+        notificationId = await scheduleWorkspaceNotification("reminder", {
+          id: createdId,
+          title: "Miora reminder: " + title,
+          body: body || "Your reminder is due.",
+          dueAt,
+          repeat: reminderRepeat,
+        });
+      } catch (cause) {
+        notificationError = describeError(cause);
+      }
+
       if (notificationId !== null) {
-        await setWorkspaceReminderNotificationId(id, notificationId);
+        await setWorkspaceReminderNotificationId(createdId, notificationId);
         message = "Reminder saved and Android notification scheduled.";
+      } else if (notificationError) {
+        error = "Reminder saved, but its notification could not be scheduled: " + notificationError;
       } else {
         message = "Reminder saved locally. Scheduled system notifications are available in the Android app.";
       }
+
       reminderTitle = "";
       reminderBody = "";
       reminderDateTime = defaultDateTime();
       reminderRepeat = "none";
       reminders = await listWorkspaceReminders(false);
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
+      if (createdId !== null) {
+        try {
+          reminders = await listWorkspaceReminders(false);
+        } catch (refreshCause) {
+          error += " (The reminder list could not refresh: " + describeError(refreshCause) + ")";
+        }
+      }
     } finally {
       busy = false;
     }
@@ -163,7 +201,7 @@
       reminders = reminders.filter(item => item.id !== reminder.id);
       message = "Reminder completed.";
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     }
   }
 
@@ -174,7 +212,7 @@
       reminders = reminders.filter(item => item.id !== reminder.id);
       message = "Reminder deleted.";
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     }
   }
 
@@ -223,7 +261,7 @@
       automationRepeat = "none";
       automations = await listWorkspaceAutomations();
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     } finally {
       busy = false;
     }
@@ -253,7 +291,7 @@
       }
       automations = await listWorkspaceAutomations();
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     }
   }
 
@@ -264,7 +302,7 @@
       automations = automations.filter(entry => entry.id !== item.id);
       message = "Automation deleted.";
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     }
   }
 
@@ -279,7 +317,7 @@
       notifications = await listWorkspaceNotifications();
       message = "Automation ran and sent a notification.";
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     }
   }
 
@@ -295,7 +333,7 @@
       message = granted ? "Notifications are enabled." : "Notification permission was not granted.";
       if (granted) await refresh();
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = describeError(cause);
     }
   }
 
