@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import {
-    Archive, CalendarClock, CalendarDays, Database, FilePlus2, FolderPlus, Heart, Inbox, Search, Save, PanelsTopLeft,
+    Archive, CalendarClock, CalendarDays, ClipboardList, Database, FilePlus2, FolderPlus, Heart, Inbox, Search, Save, PanelsTopLeft, BookOpen,
     Trash2, Workflow,
   } from "@lucide/svelte";
   import {
@@ -20,9 +20,10 @@
   import WorkspaceDatabase from "./WorkspaceDatabase.svelte";
   import WorkspaceCanvas from "./WorkspaceCanvas.svelte";
   import WorkspaceCalendar from "./WorkspaceCalendar.svelte";
+  import WorkspaceStudio from "./WorkspaceStudio.svelte";
   import { markdownToTiptapDocument, tiptapDocumentToMarkdown } from "$lib/workspace-markdown";
 
-  type Section = "pages" | "databases" | "canvas" | "calendar" | "reminders" | "automations" | "inbox";
+  type Section = "pages" | "databases" | "canvas" | "calendar" | "forms" | "templates" | "reminders" | "automations" | "inbox";
 
   let pages: WorkspacePage[] = [];
   let selectedId: number | null = null;
@@ -321,6 +322,14 @@
         <CalendarDays size={16} />
         <span>Calendar</span>
       </button>
+      <button class:active={activeSection === "forms"} type="button" onclick={() => navigate("forms")}>
+        <ClipboardList size={16} />
+        <span>Forms</span>
+      </button>
+      <button class:active={activeSection === "templates"} type="button" onclick={() => navigate("templates")}>
+        <BookOpen size={16} />
+        <span>Templates</span>
+      </button>
       <button class:active={activeSection === "reminders"} type="button" onclick={() => navigate("reminders")}>
         <CalendarClock size={16} />
         <span>Reminders</span>
@@ -454,6 +463,8 @@
         <WorkspaceCanvas />
       {:else if activeSection === "calendar"}
         <WorkspaceCalendar />
+      {:else if activeSection === "forms" || activeSection === "templates"}
+        <WorkspaceStudio section={activeSection} />
       {:else}
         <WorkspacePlanner section={activeSection as "reminders" | "automations" | "inbox"} />
       {/if}
