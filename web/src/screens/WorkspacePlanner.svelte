@@ -32,12 +32,9 @@
     type WorkspaceReminder,
   } from "$lib/workspace-tools-api";
   import {
-    reminderNotificationId,
-    automationNotificationId,
     cancelWorkspaceNotification,
     ensureNotificationPermission,
-    isNotificationPermissionGranted,
-    pendingWorkspaceNotificationIds,
+    resyncWorkspaceSchedules,
     scheduleWorkspaceNotification,
     showWorkspaceNotification,
     supportsScheduledNotifications,
@@ -101,11 +98,11 @@
     error = "";
     try {
       if (section === "reminders") {
+        await resyncWorkspaceSchedules();
         reminders = await listWorkspaceReminders(false);
-        await resyncReminderSchedules();
       } else if (section === "automations") {
+        await resyncWorkspaceSchedules();
         automations = await listWorkspaceAutomations();
-        await resyncAutomationSchedules();
       } else {
         notifications = await listWorkspaceNotifications();
       }
@@ -113,56 +110,6 @@
       error = cause instanceof Error ? cause.message : String(cause);
     } finally {
       loading = false;
-    }
-  }
-
-  async function resyncReminderSchedules() {
-    if (!supportsScheduledNotifications() || !(await isNotificationPermissionGranted())) return;
-    const pending = await pendingWorkspaceNotificationIds();
-    for (const reminder of reminders) {
-      if (reminder.completedAt || new Date(reminder.dueAt).getTime() <= Date.now()) continue;
-      const frequency = parseFrequency(reminder.repeatRuleJson);
-      const expectedId = reminderNotificationId(reminder.id);
-      if (!pending.has(expectedId)) {
-        const notificationId = await scheduleWorkspaceNotification("reminder", {
-          id: reminder.id,
-          title: "Miora reminder: " + reminder.title,
-          body: reminder.body || "Your reminder is due.",
-          dueAt: reminder.dueAt,
-          repeat: frequency,
-        });
-        if (notificationId !== null && notificationId !== reminder.notificationId) {
-          await setWorkspaceReminderNotificationId(reminder.id, notificationId);
-        }
-      }
-    }
-  }
-
-  async function resyncAutomationSchedules() {
-    if (!supportsScheduledNotifications() || !(await isNotificationPermissionGranted())) return;
-    const pending = await pendingWorkspaceNotificationIds();
-    for (const automation of automations) {
-      if (!automation.enabled) continue;
-      const expectedId = automationNotificationId(automation.id);
-      if (pending.has(expectedId)) continue;
-      try {
-        const trigger = JSON.parse(automation.triggerJson) as { at?: string; repeat?: RepeatFrequency };
-        const actions = JSON.parse(automation.actionsJson) as Array<{ type?: string; title?: string; body?: string }>;
-        const notify = actions.find(action => action.type === "notify");
-        if (!trigger.at || !notify || new Date(trigger.at).getTime() <= Date.now()) continue;
-        const id = await scheduleWorkspaceNotification("automation", {
-          id: automation.id,
-          title: notify.title || automation.name,
-          body: notify.body || "A scheduled Miora automation ran.",
-          dueAt: trigger.at,
-          repeat: trigger.repeat || "none",
-        });
-        if (id !== null && id !== automation.notificationId) {
-          await setWorkspaceAutomationNotification(automation.id, id, trigger.at);
-        }
-      } catch {
-        // Keep malformed legacy rules visible so they can be edited or deleted.
-      }
     }
   }
 
