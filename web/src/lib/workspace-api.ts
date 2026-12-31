@@ -138,6 +138,26 @@ export async function archiveWorkspacePage(id: number): Promise<void> {
   writeBrowserPages(pages);
 }
 
+
+export async function listArchivedWorkspacePages(): Promise<WorkspacePage[]> {
+  if (runningInTauri()) return invoke<WorkspacePage[]>("workspace_list_archived_pages");
+  return readBrowserPages().filter(page => page.isArchived)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function restoreWorkspacePage(id: number): Promise<void> {
+  if (runningInTauri()) {
+    await invoke("workspace_restore_page", { id });
+    return;
+  }
+  const pages = readBrowserPages();
+  const page = pages.find(item => item.id === id);
+  if (!page) throw new Error("The archived page could not be found.");
+  page.isArchived = false;
+  page.updatedAt = new Date().toISOString();
+  writeBrowserPages(pages);
+}
+
 export async function deleteWorkspacePage(id: number): Promise<void> {
   if (runningInTauri()) {
     await invoke("workspace_delete_page", { id });

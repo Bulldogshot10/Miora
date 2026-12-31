@@ -21,8 +21,10 @@ use miora::storage::{
         WorkspaceCommentRecord, WorkspaceDatabaseRecord, WorkspaceDatabaseRowRecord,
         WorkspaceDatabaseViewRecord, WorkspaceEventRecord, WorkspaceFormRecord,
         WorkspaceFormSubmissionRecord, WorkspaceNotificationRecord, WorkspacePageRecord,
-        WorkspacePageRevisionRecord, WorkspaceReminderRecord, WorkspaceRepository,
-        WorkspaceTemplateRecord,
+        WorkspaceAchievementRecord, WorkspaceNoteReflectionRecord, WorkspaceNoteReviewRecord,
+        WorkspaceNoteReviewStateRecord, WorkspacePageRevisionRecord, WorkspaceProgressEventRecord,
+        WorkspaceProgressRecord, WorkspaceProgressStatsRecord, WorkspaceReminderRecord,
+        WorkspaceRepository, WorkspaceTemplateRecord,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -114,6 +116,148 @@ struct WorkspacePageDto {
     is_archived: bool,
     created_at: String,
     updated_at: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceNoteReviewDto {
+    id: i64,
+    page_id: i64,
+    title: String,
+    icon: String,
+    created_at: String,
+    updated_at: String,
+    last_reviewed_at: Option<String>,
+    next_review_at: String,
+    interval_days: i64,
+    review_count: i64,
+}
+impl From<WorkspaceNoteReviewRecord> for WorkspaceNoteReviewDto {
+    fn from(record: WorkspaceNoteReviewRecord) -> Self {
+        Self {
+            id: record.id, page_id: record.page_id, title: record.title, icon: record.icon,
+            created_at: record.created_at, updated_at: record.updated_at,
+            last_reviewed_at: record.last_reviewed_at, next_review_at: record.next_review_at,
+            interval_days: record.interval_days, review_count: record.review_count,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceNoteReflectionDto {
+    id: i64,
+    page_id: i64,
+    rating: String,
+    reflection: String,
+    created_at: String,
+}
+impl From<WorkspaceNoteReflectionRecord> for WorkspaceNoteReflectionDto {
+    fn from(record: WorkspaceNoteReflectionRecord) -> Self {
+        Self {
+            id: record.id, page_id: record.page_id, rating: record.rating,
+            reflection: record.reflection, created_at: record.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceNoteReviewStateDto {
+    page_id: i64,
+    last_reviewed_at: String,
+    next_review_at: String,
+    interval_days: i64,
+    review_count: i64,
+}
+impl From<WorkspaceNoteReviewStateRecord> for WorkspaceNoteReviewStateDto {
+    fn from(record: WorkspaceNoteReviewStateRecord) -> Self {
+        Self {
+            page_id: record.page_id, last_reviewed_at: record.last_reviewed_at,
+            next_review_at: record.next_review_at, interval_days: record.interval_days,
+            review_count: record.review_count,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceAchievementDto {
+    id: i64,
+    title: String,
+    description: String,
+    icon: String,
+    achieved_at: String,
+    page_id: Option<i64>,
+    page_title: Option<String>,
+    created_at: String,
+}
+impl From<WorkspaceAchievementRecord> for WorkspaceAchievementDto {
+    fn from(record: WorkspaceAchievementRecord) -> Self {
+        Self {
+            id: record.id, title: record.title, description: record.description, icon: record.icon,
+            achieved_at: record.achieved_at, page_id: record.page_id, page_title: record.page_title,
+            created_at: record.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceProgressEventDto {
+    id: i64,
+    event_type: String,
+    resource_id: i64,
+    page_title: Option<String>,
+    page_icon: Option<String>,
+    created_at: String,
+    edit_count: i64,
+}
+impl From<WorkspaceProgressEventRecord> for WorkspaceProgressEventDto {
+    fn from(record: WorkspaceProgressEventRecord) -> Self {
+        Self {
+            id: record.id, event_type: record.event_type, resource_id: record.resource_id,
+            page_title: record.page_title, page_icon: record.page_icon,
+            created_at: record.created_at, edit_count: record.edit_count,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceProgressStatsDto {
+    notes: i64,
+    writing_sessions: i64,
+    writing_days: i64,
+    reflections: i64,
+    revisions: i64,
+    achievements: i64,
+}
+impl From<WorkspaceProgressStatsRecord> for WorkspaceProgressStatsDto {
+    fn from(record: WorkspaceProgressStatsRecord) -> Self {
+        Self {
+            notes: record.notes, writing_sessions: record.writing_sessions,
+            writing_days: record.writing_days, reflections: record.reflections,
+            revisions: record.revisions, achievements: record.achievements,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceProgressDto {
+    events: Vec<WorkspaceProgressEventDto>,
+    achievements: Vec<WorkspaceAchievementDto>,
+    stats: WorkspaceProgressStatsDto,
+}
+impl From<WorkspaceProgressRecord> for WorkspaceProgressDto {
+    fn from(record: WorkspaceProgressRecord) -> Self {
+        Self {
+            events: record.events.into_iter().map(WorkspaceProgressEventDto::from).collect(),
+            achievements: record.achievements.into_iter().map(WorkspaceAchievementDto::from).collect(),
+            stats: WorkspaceProgressStatsDto::from(record.stats),
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -1275,6 +1419,109 @@ fn workspace_search_pages(
         .map_err(|error| error.to_string())
 }
 
+
+#[tauri::command]
+fn workspace_list_archived_pages(backend: State<'_, BackendState>) -> Result<Vec<WorkspacePageDto>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.list_archived_pages()
+        .map(|pages| pages.into_iter().map(WorkspacePageDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_restore_page(id: i64, backend: State<'_, BackendState>) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.restore_page(id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_archived_databases(backend: State<'_, BackendState>) -> Result<Vec<WorkspaceDatabaseDto>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.list_archived_databases()
+        .map(|items| items.into_iter().map(WorkspaceDatabaseDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_restore_database(id: i64, backend: State<'_, BackendState>) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.restore_database(id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_database(id: i64, backend: State<'_, BackendState>) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.delete_database(id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_due_note_reviews(backend: State<'_, BackendState>) -> Result<Vec<WorkspaceNoteReviewDto>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.list_due_note_reviews()
+        .map(|items| items.into_iter().map(WorkspaceNoteReviewDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_note_reflections(page_id: i64, backend: State<'_, BackendState>)
+    -> Result<Vec<WorkspaceNoteReflectionDto>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.list_note_reflections(page_id)
+        .map(|items| items.into_iter().map(WorkspaceNoteReflectionDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_save_note_reflection(page_id: i64, rating: String, reflection: String, backend: State<'_, BackendState>)
+    -> Result<WorkspaceNoteReviewStateDto, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.save_note_reflection(page_id, &rating, &reflection)
+        .map(WorkspaceNoteReviewStateDto::from)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_get_progress(range_days: Option<i64>, backend: State<'_, BackendState>)
+    -> Result<WorkspaceProgressDto, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.get_workspace_progress(range_days)
+        .map(WorkspaceProgressDto::from)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_achievement(
+    title: String, description: String, icon: String, achieved_at: String,
+    page_id: Option<i64>, backend: State<'_, BackendState>,
+) -> Result<WorkspaceAchievementDto, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    let id = repository.create_achievement(&title, &description, &icon, &achieved_at, page_id)
+        .map_err(|error| error.to_string())?;
+    repository.list_achievements(None)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .find(|item| item.id == id)
+        .map(WorkspaceAchievementDto::from)
+        .ok_or_else(|| "The achievement was saved but could not be reloaded.".to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_achievement(id: i64, backend: State<'_, BackendState>) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.delete_achievement(id).map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 fn workspace_list_forms(backend: State<'_, BackendState>) -> Result<Vec<WorkspaceFormDto>, String> {
     let repository = backend
@@ -2155,6 +2402,17 @@ pub fn run() {
             export_backup,
             restore_backup,
             workspace_list_pages,
+            workspace_list_archived_pages,
+            workspace_restore_page,
+            workspace_list_archived_databases,
+            workspace_restore_database,
+            workspace_delete_database,
+            workspace_list_due_note_reviews,
+            workspace_list_note_reflections,
+            workspace_save_note_reflection,
+            workspace_get_progress,
+            workspace_create_achievement,
+            workspace_delete_achievement,
             workspace_get_page,
             workspace_create_page,
             workspace_save_page,
