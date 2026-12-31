@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import {
     CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus, Trash2,
   } from "@lucide/svelte";
@@ -132,7 +133,6 @@
       error = cause instanceof Error ? cause.message : String(cause);
     }
   }
-  import { onMount } from "svelte";
   onMount(() => { void refresh(); });
 </script>
 
