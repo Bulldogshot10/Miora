@@ -214,6 +214,365 @@ impl WorkspaceRepository {
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 
+
+#[derive(Debug, Clone)]
+pub struct WorkspaceReminderRecord {
+    pub id: i64,
+    pub title: String,
+    pub body: String,
+    pub due_at: String,
+    pub completed_at: Option<String>,
+    pub repeat_rule_json: String,
+    pub notification_id: Option<i64>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct WorkspaceAutomationRecord {
+    pub id: i64,
+    pub name: String,
+    pub enabled: bool,
+    pub trigger_json: String,
+    pub actions_json: String,
+    pub notification_id: Option<i64>,
+    pub last_run_at: Option<String>,
+    pub next_run_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct WorkspaceNotificationRecord {
+    pub id: i64,
+    pub title: String,
+    pub body: String,
+    pub is_read: bool,
+    pub created_at: String,
+}
+
+impl WorkspaceRepository {
+    pub fn list_reminders(&self, include_completed: bool) -> Result<Vec<WorkspaceReminderRecord>, Box<dyn std::error::Error>> {
+        let mut statement = self.database.connection().prepare(
+            "SELECT id, title, body, due_at, completed_at, repeat_rule_json, notification_id, created_at
+             FROM workspace_reminders
+             WHERE (?1 = 1 OR completed_at IS NULL)
+             ORDER BY completed_at IS NOT NULL, due_at ASC, id DESC
+             LIMIT 500",
+        )?;
+        let rows = statement.query_map(params![if include_completed { 1_i64 } else { 0_i64 }], |row| {
+            Ok(WorkspaceReminderRecord {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                body: row.get(2)?,
+                due_at: row.get(3)?,
+                completed_at: row.get(4)?,
+                repeat_rule_json: row.get(5)?,
+                notification_id: row.get(6)?,
+                created_at: row.get(7)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn create_reminder(
+        &self,
+        title: &str,
+        body: &str,
+        due_at: &str,
+        repeat_rule_json: &str,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        let title = validate_text(title, "Reminder title", 120)?;
+        let body = validate_text_allow_empty(body, "Reminder body", 2_000)?;
+        let due_at = due_at.trim();
+        let due_timestamp: jiff::Timestamp = due_at.parse()
+            .map_err(|_| "Choose a valid reminder date and time.")?;
+        if due_timestamp <= jiff::Timestamp::now() {
+            return Err("Reminder time must be in the future.".into());
+        }
+        validate_json_object(repeat_rule_json, "Reminder repeat rule")?;
+
+        self.database.connection().execute(
+            "INSERT INTO workspace_reminders (title, body, due_at, repeat_rule_json)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![title, body, due_at, repeat_rule_json],
+        )?;
+        let id = self.database.connection().last_insert_rowid();
+        self.database.connection().execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('reminder.created', 'reminder', ?1)",
+            params![id],
+        )?;
+        Ok(id)
+    }
+
+    pub fn set_reminder_notification_id(
+        &self,
+        id: i64,
+        notification_id: Option<i64>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let changed = self.database.connection().execute(
+            "UPDATE workspace_reminders
+             SET notification_id = ?, updated_at = CURRENT_TIMESTAMP
+             WHERE id = ? AND completed_at IS NULL",
+            params![notification_id, id],
+        )?;
+        if changed == 0 {
+            return Err("The active reminder could not be found.".into());
+        }
+        Ok(())
+    }
+
+    pub fn complete_reminder(&self, id: i64) -> Result<Option<i64>, Box<dyn std::error::Error>> {
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let notification_id = transaction.query_row(
+            "SELECT notification_id FROM workspace_reminders WHERE id = ?",
+            params![id],
+            |row| row.get::<_, Option<i64>>(0),
+        ).optional()?;
+        if notification_id.is_none() {
+            let exists: bool = transaction.query_row(
+                "SELECT EXISTS(SELECT 1 FROM workspace_reminders WHERE id = ?)",
+                params![id],
+                |row| row.get(0),
+            )?;
+            if !exists {
+                return Err("The reminder could not be found.".into());
+            }
+        }
+        transaction.execute(
+            "UPDATE workspace_reminders
+             SET completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+             WHERE id = ? AND completed_at IS NULL",
+            params![id],
+        )?;
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('reminder.completed', 'reminder', ?1)",
+            params![id],
+        )?;
+        transaction.commit()?;
+        Ok(notification_id.flatten())
+    }
+
+    pub fn delete_reminder(&self, id: i64) -> Result<Option<i64>, Box<dyn std::error::Error>> {
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let notification_id = transaction.query_row(
+            "SELECT notification_id FROM workspace_reminders WHERE id = ?",
+            params![id],
+            |row| row.get::<_, Option<i64>>(0),
+        ).optional()?;
+        if notification_id.is_none() {
+            let exists: bool = transaction.query_row(
+                "SELECT EXISTS(SELECT 1 FROM workspace_reminders WHERE id = ?)",
+                params![id],
+                |row| row.get(0),
+            )?;
+            if !exists {
+                return Err("The reminder could not be found.".into());
+            }
+        }
+        transaction.execute("DELETE FROM workspace_reminders WHERE id = ?", params![id])?;
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('reminder.deleted', 'reminder', ?1)",
+            params![id],
+        )?;
+        transaction.commit()?;
+        Ok(notification_id.flatten())
+    }
+
+    pub fn list_automations(&self) -> Result<Vec<WorkspaceAutomationRecord>, Box<dyn std::error::Error>> {
+        let mut statement = self.database.connection().prepare(
+            "SELECT id, name, enabled, trigger_json, actions_json, notification_id,
+                    last_run_at, next_run_at, created_at, updated_at
+             FROM workspace_automations
+             ORDER BY updated_at DESC, id DESC
+             LIMIT 200",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(WorkspaceAutomationRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                enabled: row.get::<_, i64>(2)? != 0,
+                trigger_json: row.get(3)?,
+                actions_json: row.get(4)?,
+                notification_id: row.get(5)?,
+                last_run_at: row.get(6)?,
+                next_run_at: row.get(7)?,
+                created_at: row.get(8)?,
+                updated_at: row.get(9)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn create_automation(
+        &self,
+        name: &str,
+        enabled: bool,
+        trigger_json: &str,
+        actions_json: &str,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        let name = validate_text(name, "Automation name", 120)?;
+        validate_json_object(trigger_json, "Automation trigger")?;
+        validate_json_array(actions_json, "Automation actions")?;
+        self.database.connection().execute(
+            "INSERT INTO workspace_automations (name, enabled, trigger_json, actions_json)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![name, if enabled { 1_i64 } else { 0_i64 }, trigger_json, actions_json],
+        )?;
+        let id = self.database.connection().last_insert_rowid();
+        self.database.connection().execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('automation.created', 'automation', ?1)",
+            params![id],
+        )?;
+        Ok(id)
+    }
+
+    pub fn set_automation_enabled(
+        &self,
+        id: i64,
+        enabled: bool,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let changed = self.database.connection().execute(
+            "UPDATE workspace_automations
+             SET enabled = ?1, updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?2",
+            params![if enabled { 1_i64 } else { 0_i64 }, id],
+        )?;
+        if changed == 0 {
+            return Err("The automation could not be found.".into());
+        }
+        Ok(())
+    }
+
+    pub fn set_automation_notification_id(
+        &self,
+        id: i64,
+        notification_id: Option<i64>,
+        next_run_at: Option<&str>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let changed = self.database.connection().execute(
+            "UPDATE workspace_automations
+             SET notification_id = ?1, next_run_at = ?2, updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?3",
+            params![notification_id, next_run_at, id],
+        )?;
+        if changed == 0 {
+            return Err("The automation could not be found.".into());
+        }
+        Ok(())
+    }
+
+    pub fn record_automation_run(
+        &self,
+        id: i64,
+        status: &str,
+        result_json: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let status = validate_text(status, "Automation run status", 32)?;
+        validate_json_array(result_json, "Automation run result")?;
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let exists: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM workspace_automations WHERE id = ?)",
+            params![id],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            return Err("The automation could not be found.".into());
+        }
+        transaction.execute(
+            "INSERT INTO workspace_automation_runs (automation_id, status, result_json)
+             VALUES (?1, ?2, ?3)",
+            params![id, status, result_json],
+        )?;
+        transaction.execute(
+            "UPDATE workspace_automations
+             SET last_run_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?",
+            params![id],
+        )?;
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('automation.ran', 'automation', ?1)",
+            params![id],
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn delete_automation(&self, id: i64) -> Result<Option<i64>, Box<dyn std::error::Error>> {
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let notification_id = transaction.query_row(
+            "SELECT notification_id FROM workspace_automations WHERE id = ?",
+            params![id],
+            |row| row.get::<_, Option<i64>>(0),
+        ).optional()?;
+        if notification_id.is_none() {
+            let exists: bool = transaction.query_row(
+                "SELECT EXISTS(SELECT 1 FROM workspace_automations WHERE id = ?)",
+                params![id],
+                |row| row.get(0),
+            )?;
+            if !exists {
+                return Err("The automation could not be found.".into());
+            }
+        }
+        transaction.execute("DELETE FROM workspace_automations WHERE id = ?", params![id])?;
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('automation.deleted', 'automation', ?1)",
+            params![id],
+        )?;
+        transaction.commit()?;
+        Ok(notification_id.flatten())
+    }
+
+    pub fn list_notifications(&self) -> Result<Vec<WorkspaceNotificationRecord>, Box<dyn std::error::Error>> {
+        let mut statement = self.database.connection().prepare(
+            "SELECT id, title, body, is_read, created_at
+             FROM workspace_notifications
+             ORDER BY is_read ASC, created_at DESC
+             LIMIT 200",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(WorkspaceNotificationRecord {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                body: row.get(2)?,
+                is_read: row.get::<_, i64>(3)? != 0,
+                created_at: row.get(4)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn add_notification(
+        &self,
+        title: &str,
+        body: &str,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        let title = validate_text(title, "Notification title", 120)?;
+        let body = validate_text_allow_empty(body, "Notification body", 2_000)?;
+        self.database.connection().execute(
+            "INSERT INTO workspace_notifications (title, body) VALUES (?1, ?2)",
+            params![title, body],
+        )?;
+        Ok(self.database.connection().last_insert_rowid())
+    }
+
+    pub fn mark_notification_read(&self, id: i64, is_read: bool) -> Result<(), Box<dyn std::error::Error>> {
+        let changed = self.database.connection().execute(
+            "UPDATE workspace_notifications SET is_read = ?1 WHERE id = ?2",
+            params![if is_read { 1_i64 } else { 0_i64 }, id],
+        )?;
+        if changed == 0 {
+            return Err("The notification could not be found.".into());
+        }
+        Ok(())
+    }
+
     fn map_page(row: &rusqlite::Row<'_>) -> rusqlite::Result<WorkspacePageRecord> {
         Ok(WorkspacePageRecord {
             id: row.get(0)?,
@@ -228,6 +587,31 @@ impl WorkspaceRepository {
             updated_at: row.get(9)?,
         })
     }
+}
+
+
+fn validate_text(value: &str, label: &str, max_chars: usize) -> Result<String, Box<dyn std::error::Error>> {
+    let value = value.trim();
+    if value.is_empty() || value.chars().count() > max_chars {
+        return Err(format!("{label} must contain between 1 and {max_chars} characters.").into());
+    }
+    Ok(value.to_string())
+}
+
+fn validate_text_allow_empty(value: &str, label: &str, max_chars: usize) -> Result<String, Box<dyn std::error::Error>> {
+    let value = value.trim();
+    if value.chars().count() > max_chars {
+        return Err(format!("{label} must be no longer than {max_chars} characters.").into());
+    }
+    Ok(value.to_string())
+}
+
+fn validate_json_array(value: &str, label: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let value = value.trim();
+    if value.len() > 64_000 || !value.starts_with('[') || !value.ends_with(']') {
+        return Err(format!("{label} must be a JSON array smaller than 64 KB.").into());
+    }
+    Ok(())
 }
 
 fn validate_title(value: &str) -> Result<String, Box<dyn std::error::Error>> {
