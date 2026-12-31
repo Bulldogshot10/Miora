@@ -331,39 +331,39 @@
     </div>
 
     <nav class="workspace-section-nav" aria-label="Workspace sections">
-      <button class:active={activeSection === "pages"} type="button" onclick={() => navigate("pages")}>
+      <button class:active={activeSection === "pages"} aria-current={activeSection === "pages" ? "page" : undefined} type="button" onclick={() => navigate("pages")}>
         <FilePlus2 size={16} />
         <span>Pages</span>
       </button>
-      <button class:active={activeSection === "databases"} type="button" onclick={() => navigate("databases")}>
+      <button class:active={activeSection === "databases"} aria-current={activeSection === "databases" ? "page" : undefined} type="button" onclick={() => navigate("databases")}>
         <Database size={16} />
         <span>Databases</span>
       </button>
-      <button class:active={activeSection === "canvas"} type="button" onclick={() => navigate("canvas")}>
+      <button class:active={activeSection === "canvas"} aria-current={activeSection === "canvas" ? "page" : undefined} type="button" onclick={() => navigate("canvas")}>
         <PanelsTopLeft size={16} />
         <span>Canvas</span>
       </button>
-      <button class:active={activeSection === "calendar"} type="button" onclick={() => navigate("calendar")}>
+      <button class:active={activeSection === "calendar"} aria-current={activeSection === "calendar" ? "page" : undefined} type="button" onclick={() => navigate("calendar")}>
         <CalendarDays size={16} />
         <span>Calendar</span>
       </button>
-      <button class:active={activeSection === "forms"} type="button" onclick={() => navigate("forms")}>
+      <button class:active={activeSection === "forms"} aria-current={activeSection === "forms" ? "page" : undefined} type="button" onclick={() => navigate("forms")}>
         <ClipboardList size={16} />
         <span>Forms</span>
       </button>
-      <button class:active={activeSection === "templates"} type="button" onclick={() => navigate("templates")}>
+      <button class:active={activeSection === "templates"} aria-current={activeSection === "templates" ? "page" : undefined} type="button" onclick={() => navigate("templates")}>
         <BookOpen size={16} />
         <span>Templates</span>
       </button>
-      <button class:active={activeSection === "reminders"} type="button" onclick={() => navigate("reminders")}>
+      <button class:active={activeSection === "reminders"} aria-current={activeSection === "reminders" ? "page" : undefined} type="button" onclick={() => navigate("reminders")}>
         <CalendarClock size={16} />
         <span>Reminders</span>
       </button>
-      <button class:active={activeSection === "automations"} type="button" onclick={() => navigate("automations")}>
+      <button class:active={activeSection === "automations"} aria-current={activeSection === "automations" ? "page" : undefined} type="button" onclick={() => navigate("automations")}>
         <Workflow size={16} />
         <span>Automations</span>
       </button>
-      <button class:active={activeSection === "inbox"} type="button" onclick={() => navigate("inbox")}>
+      <button class:active={activeSection === "inbox"} aria-current={activeSection === "inbox" ? "page" : undefined} type="button" onclick={() => navigate("inbox")}>
         <Inbox size={16} />
         <span>Inbox</span>
       </button>
