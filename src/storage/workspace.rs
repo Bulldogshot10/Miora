@@ -517,17 +517,19 @@ impl WorkspaceRepository {
         let title = validate_text(title, "Form title", 120)?;
         let description = validate_text_allow_empty(description, "Form description", 1000)?;
         validate_json_object(schema_json, "Form schema")?;
-        self.database.connection().execute(
+        let transaction = self.database.connection().unchecked_transaction()?;
+        transaction.execute(
             "INSERT INTO workspace_forms (title, description, schema_json)
              VALUES (?1, ?2, ?3)",
             params![title, description, schema_json],
         )?;
-        let id = self.database.connection().last_insert_rowid();
-        self.database.connection().execute(
+        let id = transaction.last_insert_rowid();
+        transaction.execute(
             "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
              VALUES ('form.created', 'form', ?1)",
             params![id],
         )?;
+        transaction.commit()?;
         Ok(id)
     }
 
@@ -640,17 +642,19 @@ impl WorkspaceRepository {
         let name = validate_text(name, "Template name", 120)?;
         let description = validate_text_allow_empty(description, "Template description", 1000)?;
         validate_json_object(template_json, "Template data")?;
-        self.database.connection().execute(
+        let transaction = self.database.connection().unchecked_transaction()?;
+        transaction.execute(
             "INSERT INTO workspace_templates (name, description, template_json)
              VALUES (?1, ?2, ?3)",
             params![name, description, template_json],
         )?;
-        let id = self.database.connection().last_insert_rowid();
-        self.database.connection().execute(
+        let id = transaction.last_insert_rowid();
+        transaction.execute(
             "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
              VALUES ('template.created', 'template', ?1)",
             params![id],
         )?;
+        transaction.commit()?;
         Ok(id)
     }
 
@@ -722,17 +726,19 @@ impl WorkspaceRepository {
         let starts_at = start_timestamp.to_string();
         let ends_at = end_timestamp.map(|value| value.to_string());
         let color = validate_canvas_color(color)?;
-        self.database.connection().execute(
+        let transaction = self.database.connection().unchecked_transaction()?;
+        transaction.execute(
             "INSERT INTO workspace_events (title, description, starts_at, ends_at, color)
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![title, description, starts_at, ends_at, color],
         )?;
-        let id = self.database.connection().last_insert_rowid();
-        self.database.connection().execute(
+        let id = transaction.last_insert_rowid();
+        transaction.execute(
             "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
              VALUES ('event.created', 'event', ?1)",
             params![id],
         )?;
+        transaction.commit()?;
         Ok(id)
     }
 
@@ -1834,17 +1840,19 @@ impl WorkspaceRepository {
         }
         validate_json_object(repeat_rule_json, "Reminder repeat rule")?;
 
-        self.database.connection().execute(
+        let transaction = self.database.connection().unchecked_transaction()?;
+        transaction.execute(
             "INSERT INTO workspace_reminders (title, body, due_at, repeat_rule_json)
              VALUES (?1, ?2, ?3, ?4)",
             params![title, body, due_at, repeat_rule_json],
         )?;
-        let id = self.database.connection().last_insert_rowid();
-        self.database.connection().execute(
+        let id = transaction.last_insert_rowid();
+        transaction.execute(
             "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
              VALUES ('reminder.created', 'reminder', ?1)",
             params![id],
         )?;
+        transaction.commit()?;
         Ok(id)
     }
 
@@ -1965,7 +1973,8 @@ impl WorkspaceRepository {
         let name = validate_text(name, "Automation name", 120)?;
         validate_json_object(trigger_json, "Automation trigger")?;
         validate_json_array(actions_json, "Automation actions")?;
-        self.database.connection().execute(
+        let transaction = self.database.connection().unchecked_transaction()?;
+        transaction.execute(
             "INSERT INTO workspace_automations (name, enabled, trigger_json, actions_json)
              VALUES (?1, ?2, ?3, ?4)",
             params![
@@ -1975,12 +1984,13 @@ impl WorkspaceRepository {
                 actions_json
             ],
         )?;
-        let id = self.database.connection().last_insert_rowid();
-        self.database.connection().execute(
+        let id = transaction.last_insert_rowid();
+        transaction.execute(
             "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
              VALUES ('automation.created', 'automation', ?1)",
             params![id],
         )?;
+        transaction.commit()?;
         Ok(id)
     }
 
