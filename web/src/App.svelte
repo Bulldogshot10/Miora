@@ -27,7 +27,25 @@
   let busy = false;
   let errorMessage = "";
   let statusMessage = "";
+  let statusTimeout: number | undefined;
   let hasUnsavedCheckin = false;
+
+  function clearStatus() {
+    if (statusTimeout !== undefined) {
+      window.clearTimeout(statusTimeout);
+      statusTimeout = undefined;
+    }
+    statusMessage = "";
+  }
+
+  function showStatus(message: string, durationMs = 3500) {
+    clearStatus();
+    statusMessage = message;
+    statusTimeout = window.setTimeout(() => {
+      statusMessage = "";
+      statusTimeout = undefined;
+    }, durationMs);
+  }
 
   onMount(() => {
     void refresh();
@@ -35,7 +53,10 @@
       console.error("Could not restore Miora workspace notifications:", cause);
     });
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (statusTimeout !== undefined) window.clearTimeout(statusTimeout);
+    };
   });
 
   async function refresh() {
@@ -74,7 +95,7 @@
 
   async function handlePeriodSave(date: string, endDate: string | null) {
     if (!date) {
-      statusMessage = "Choose the first day of bleeding.";
+      showStatus("Choose the first day of bleeding.");
       return;
     }
 
@@ -84,13 +105,13 @@
     try {
       const alreadyLogged = snapshot.periodStarts.includes(date);
       snapshot = await logPeriodStart(date, endDate);
-      statusMessage = alreadyLogged
+      showStatus(alreadyLogged
         ? (endDate ? "Bleeding end saved." : "That date is already in your history.")
-        : "Period start saved.";
+        : "Period start saved.");
       activeTab = "home";
     } catch (error) {
-      statusMessage = "Couldn't save period dates: " +
-        (error instanceof Error ? error.message : String(error));
+      showStatus("Couldn't save period dates: " +
+        (error instanceof Error ? error.message : String(error)), 5000);
     } finally {
       busy = false;
     }
@@ -123,12 +144,12 @@
         stillBleeding,
         lastBleedingDate,
       );
-      statusMessage = stillBleeding
+      showStatus(stillBleeding
         ? "Bleeding noted for today. Miora will check again tomorrow."
-        : "Bleeding end confirmed. Your personal model has been updated.";
+        : "Bleeding end confirmed. Your personal model has been updated.");
     } catch (error) {
-      statusMessage = "Couldn't update bleeding status: " +
-        (error instanceof Error ? error.message : String(error));
+      showStatus("Couldn't update bleeding status: " +
+        (error instanceof Error ? error.message : String(error)), 5000);
     } finally {
       busy = false;
     }
@@ -228,7 +249,7 @@
           {snapshot}
           onBackupRestored={(updated) => {
             snapshot = updated;
-            statusMessage = "Encrypted backup restored successfully.";
+            showStatus("Encrypted backup restored successfully.");
           }}
         />
       {/if}
