@@ -5,6 +5,7 @@
     Plus, RefreshCw, Sparkles, Trash2, Trophy, X
   } from "@lucide/svelte";
   import { listWorkspacePages, type WorkspacePage } from "$lib/workspace-api";
+  import { localDateIso } from "$lib/utils";
   import { listPageRevisions, type WorkspacePageRevision } from "$lib/workspace-extras-api";
   import {
     createWorkspaceAchievement,
@@ -28,7 +29,7 @@
   let title = "";
   let description = "";
   let icon = "🏆";
-  let achievedAt = new Date().toISOString().slice(0, 10);
+  let achievedAt = localDateIso();
   let relatedPageId = "";
   let requestSequence = 0;
   let historyPage: WorkspaceProgressEvent | null = null;
@@ -118,7 +119,7 @@
       title = "";
       description = "";
       icon = "🏆";
-      achievedAt = new Date().toISOString().slice(0, 10);
+      achievedAt = localDateIso();
       relatedPageId = "";
       composerOpen = false;
       await load();
