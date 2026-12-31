@@ -107,6 +107,9 @@
     try {
       const startsAt = isoFromLocal(selectedDate, time);
       const endsAt = endTime ? isoFromLocal(selectedDate, endTime) : null;
+      if (endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) {
+        throw new Error("Event end must be later than its start. Overnight events are not supported yet.");
+      }
       await createWorkspaceEvent({
         title: title.trim(),
         description: description.trim(),
