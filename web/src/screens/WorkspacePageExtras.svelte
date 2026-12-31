@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import { Check, History, MessageSquare, RotateCcw, Send, Trash2 } from "@lucide/svelte";
   import {
     createPageComment,
