@@ -40,7 +40,10 @@ impl WorkspaceRepository {
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 
-    pub fn get_page(&self, id: i64) -> Result<Option<WorkspacePageRecord>, Box<dyn std::error::Error>> {
+    pub fn get_page(
+        &self,
+        id: i64,
+    ) -> Result<Option<WorkspacePageRecord>, Box<dyn std::error::Error>> {
         self.database
             .connection()
             .query_row(
@@ -106,7 +109,13 @@ impl WorkspaceRepository {
                 "SELECT title, body_json, properties_json
                  FROM workspace_pages WHERE id = ?1",
                 params![id],
-                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?)),
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                },
             )
             .optional()?;
 
@@ -177,7 +186,8 @@ impl WorkspaceRepository {
 
     pub fn delete_page(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
         let transaction = self.database.connection().unchecked_transaction()?;
-        let deleted = transaction.execute("DELETE FROM workspace_pages WHERE id = ?1", params![id])?;
+        let deleted =
+            transaction.execute("DELETE FROM workspace_pages WHERE id = ?1", params![id])?;
         if deleted == 0 {
             return Err("The page could not be found.".into());
         }
@@ -190,7 +200,10 @@ impl WorkspaceRepository {
         Ok(())
     }
 
-    pub fn search_pages(&self, query: &str) -> Result<Vec<WorkspacePageRecord>, Box<dyn std::error::Error>> {
+    pub fn search_pages(
+        &self,
+        query: &str,
+    ) -> Result<Vec<WorkspacePageRecord>, Box<dyn std::error::Error>> {
         let query = query.trim();
         if query.is_empty() {
             return self.list_pages();
@@ -370,11 +383,6 @@ pub struct WorkspaceNotificationRecord {
 }
 
 impl WorkspaceRepository {
-
-
-
-
-
     pub fn list_forms(&self) -> Result<Vec<WorkspaceFormRecord>, Box<dyn std::error::Error>> {
         let mut statement = self.database.connection().prepare(
             "SELECT id, title, description, schema_json, is_enabled, created_at, updated_at
@@ -417,7 +425,11 @@ impl WorkspaceRepository {
         Ok(id)
     }
 
-    pub fn set_form_enabled(&self, id: i64, enabled: bool) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn set_form_enabled(
+        &self,
+        id: i64,
+        enabled: bool,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let changed = self.database.connection().execute(
             "UPDATE workspace_forms
              SET is_enabled = ?1, updated_at = CURRENT_TIMESTAMP
@@ -431,10 +443,10 @@ impl WorkspaceRepository {
     }
 
     pub fn delete_form(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
-        let changed = self.database.connection().execute(
-            "DELETE FROM workspace_forms WHERE id = ?1",
-            params![id],
-        )?;
+        let changed = self
+            .database
+            .connection()
+            .execute("DELETE FROM workspace_forms WHERE id = ?1", params![id])?;
         if changed == 0 {
             return Err("The form could not be found.".into());
         }
@@ -448,11 +460,13 @@ impl WorkspaceRepository {
     ) -> Result<i64, Box<dyn std::error::Error>> {
         validate_json_object(values_json, "Form submission")?;
         let transaction = self.database.connection().unchecked_transaction()?;
-        let enabled: Option<i64> = transaction.query_row(
-            "SELECT is_enabled FROM workspace_forms WHERE id = ?1",
-            params![form_id],
-            |row| row.get(0),
-        ).optional()?;
+        let enabled: Option<i64> = transaction
+            .query_row(
+                "SELECT is_enabled FROM workspace_forms WHERE id = ?1",
+                params![form_id],
+                |row| row.get(0),
+            )
+            .optional()?;
         if enabled != Some(1) {
             return Err("This form is unavailable or disabled.".into());
         }
@@ -491,7 +505,9 @@ impl WorkspaceRepository {
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 
-    pub fn list_templates(&self) -> Result<Vec<WorkspaceTemplateRecord>, Box<dyn std::error::Error>> {
+    pub fn list_templates(
+        &self,
+    ) -> Result<Vec<WorkspaceTemplateRecord>, Box<dyn std::error::Error>> {
         let mut statement = self.database.connection().prepare(
             "SELECT id, name, description, template_json, created_at, updated_at
              FROM workspace_templates ORDER BY updated_at DESC, id DESC LIMIT 300",
@@ -533,10 +549,10 @@ impl WorkspaceRepository {
     }
 
     pub fn delete_template(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
-        let changed = self.database.connection().execute(
-            "DELETE FROM workspace_templates WHERE id = ?1",
-            params![id],
-        )?;
+        let changed = self
+            .database
+            .connection()
+            .execute("DELETE FROM workspace_templates WHERE id = ?1", params![id])?;
         if changed == 0 {
             return Err("The template could not be found.".into());
         }
@@ -636,17 +652,19 @@ impl WorkspaceRepository {
     }
 
     pub fn delete_event(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
-        let changed = self.database.connection().execute(
-            "DELETE FROM workspace_events WHERE id = ?1",
-            params![id],
-        )?;
+        let changed = self
+            .database
+            .connection()
+            .execute("DELETE FROM workspace_events WHERE id = ?1", params![id])?;
         if changed == 0 {
             return Err("The event could not be found.".into());
         }
         Ok(())
     }
 
-    pub fn list_canvas_nodes(&self) -> Result<Vec<WorkspaceCanvasNodeRecord>, Box<dyn std::error::Error>> {
+    pub fn list_canvas_nodes(
+        &self,
+    ) -> Result<Vec<WorkspaceCanvasNodeRecord>, Box<dyn std::error::Error>> {
         let mut statement = self.database.connection().prepare(
             "SELECT id, page_id, title, body, x, y, width, height, color, created_at, updated_at
              FROM workspace_canvas_nodes ORDER BY id ASC LIMIT 2000",
@@ -749,7 +767,9 @@ impl WorkspaceRepository {
         Ok(())
     }
 
-    pub fn list_canvas_edges(&self) -> Result<Vec<WorkspaceCanvasEdgeRecord>, Box<dyn std::error::Error>> {
+    pub fn list_canvas_edges(
+        &self,
+    ) -> Result<Vec<WorkspaceCanvasEdgeRecord>, Box<dyn std::error::Error>> {
         let mut statement = self.database.connection().prepare(
             "SELECT id, from_node_id, to_node_id, label, created_at
              FROM workspace_canvas_edges ORDER BY id ASC LIMIT 5000",
@@ -1098,31 +1118,39 @@ impl WorkspaceRepository {
         revision_id: i64,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let transaction = self.database.connection().unchecked_transaction()?;
-        let current = transaction.query_row(
-            "SELECT title, body_json, properties_json
+        let current = transaction
+            .query_row(
+                "SELECT title, body_json, properties_json
              FROM workspace_pages WHERE id = ?1",
-            params![page_id],
-            |row| Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-            )),
-        ).optional()?;
+                params![page_id],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                },
+            )
+            .optional()?;
         let Some((current_title, current_body, current_properties)) = current else {
             return Err("The page could not be found.".into());
         };
 
-        let revision = transaction.query_row(
-            "SELECT title, body_json, properties_json
+        let revision = transaction
+            .query_row(
+                "SELECT title, body_json, properties_json
              FROM workspace_page_revisions
              WHERE id = ?1 AND page_id = ?2",
-            params![revision_id, page_id],
-            |row| Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-            )),
-        ).optional()?;
+                params![revision_id, page_id],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                },
+            )
+            .optional()?;
         let Some((title, body_json, properties_json)) = revision else {
             return Err("The selected page revision could not be found.".into());
         };
@@ -1247,21 +1275,21 @@ impl WorkspaceRepository {
         Ok(())
     }
 
-    pub fn delete_comment(
-        &self,
-        id: i64,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        let changed = self.database.connection().execute(
-            "DELETE FROM workspace_comments WHERE id = ?1",
-            params![id],
-        )?;
+    pub fn delete_comment(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
+        let changed = self
+            .database
+            .connection()
+            .execute("DELETE FROM workspace_comments WHERE id = ?1", params![id])?;
         if changed == 0 {
             return Err("The comment could not be found.".into());
         }
         Ok(())
     }
 
-    pub fn list_reminders(&self, include_completed: bool) -> Result<Vec<WorkspaceReminderRecord>, Box<dyn std::error::Error>> {
+    pub fn list_reminders(
+        &self,
+        include_completed: bool,
+    ) -> Result<Vec<WorkspaceReminderRecord>, Box<dyn std::error::Error>> {
         let mut statement = self.database.connection().prepare(
             "SELECT id, title, body, due_at, completed_at, repeat_rule_json, notification_id, created_at
              FROM workspace_reminders
@@ -1269,18 +1297,21 @@ impl WorkspaceRepository {
              ORDER BY completed_at IS NOT NULL, due_at ASC, id DESC
              LIMIT 500",
         )?;
-        let rows = statement.query_map(params![if include_completed { 1_i64 } else { 0_i64 }], |row| {
-            Ok(WorkspaceReminderRecord {
-                id: row.get(0)?,
-                title: row.get(1)?,
-                body: row.get(2)?,
-                due_at: row.get(3)?,
-                completed_at: row.get(4)?,
-                repeat_rule_json: row.get(5)?,
-                notification_id: row.get(6)?,
-                created_at: row.get(7)?,
-            })
-        })?;
+        let rows = statement.query_map(
+            params![if include_completed { 1_i64 } else { 0_i64 }],
+            |row| {
+                Ok(WorkspaceReminderRecord {
+                    id: row.get(0)?,
+                    title: row.get(1)?,
+                    body: row.get(2)?,
+                    due_at: row.get(3)?,
+                    completed_at: row.get(4)?,
+                    repeat_rule_json: row.get(5)?,
+                    notification_id: row.get(6)?,
+                    created_at: row.get(7)?,
+                })
+            },
+        )?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 
@@ -1294,7 +1325,8 @@ impl WorkspaceRepository {
         let title = validate_text(title, "Reminder title", 120)?;
         let body = validate_text_allow_empty(body, "Reminder body", 2_000)?;
         let due_at = due_at.trim();
-        let due_timestamp: jiff::Timestamp = due_at.parse()
+        let due_timestamp: jiff::Timestamp = due_at
+            .parse()
             .map_err(|_| "Choose a valid reminder date and time.")?;
         if due_timestamp <= jiff::Timestamp::now() {
             return Err("Reminder time must be in the future.".into());
@@ -1334,11 +1366,13 @@ impl WorkspaceRepository {
 
     pub fn complete_reminder(&self, id: i64) -> Result<Option<i64>, Box<dyn std::error::Error>> {
         let transaction = self.database.connection().unchecked_transaction()?;
-        let notification_id = transaction.query_row(
-            "SELECT notification_id FROM workspace_reminders WHERE id = ?",
-            params![id],
-            |row| row.get::<_, Option<i64>>(0),
-        ).optional()?;
+        let notification_id = transaction
+            .query_row(
+                "SELECT notification_id FROM workspace_reminders WHERE id = ?",
+                params![id],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()?;
         if notification_id.is_none() {
             let exists: bool = transaction.query_row(
                 "SELECT EXISTS(SELECT 1 FROM workspace_reminders WHERE id = ?)",
@@ -1366,11 +1400,13 @@ impl WorkspaceRepository {
 
     pub fn delete_reminder(&self, id: i64) -> Result<Option<i64>, Box<dyn std::error::Error>> {
         let transaction = self.database.connection().unchecked_transaction()?;
-        let notification_id = transaction.query_row(
-            "SELECT notification_id FROM workspace_reminders WHERE id = ?",
-            params![id],
-            |row| row.get::<_, Option<i64>>(0),
-        ).optional()?;
+        let notification_id = transaction
+            .query_row(
+                "SELECT notification_id FROM workspace_reminders WHERE id = ?",
+                params![id],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()?;
         if notification_id.is_none() {
             let exists: bool = transaction.query_row(
                 "SELECT EXISTS(SELECT 1 FROM workspace_reminders WHERE id = ?)",
@@ -1391,7 +1427,9 @@ impl WorkspaceRepository {
         Ok(notification_id.flatten())
     }
 
-    pub fn list_automations(&self) -> Result<Vec<WorkspaceAutomationRecord>, Box<dyn std::error::Error>> {
+    pub fn list_automations(
+        &self,
+    ) -> Result<Vec<WorkspaceAutomationRecord>, Box<dyn std::error::Error>> {
         let mut statement = self.database.connection().prepare(
             "SELECT id, name, enabled, trigger_json, actions_json, notification_id,
                     last_run_at, next_run_at, created_at, updated_at
@@ -1429,7 +1467,12 @@ impl WorkspaceRepository {
         self.database.connection().execute(
             "INSERT INTO workspace_automations (name, enabled, trigger_json, actions_json)
              VALUES (?1, ?2, ?3, ?4)",
-            params![name, if enabled { 1_i64 } else { 0_i64 }, trigger_json, actions_json],
+            params![
+                name,
+                if enabled { 1_i64 } else { 0_i64 },
+                trigger_json,
+                actions_json
+            ],
         )?;
         let id = self.database.connection().last_insert_rowid();
         self.database.connection().execute(
@@ -1514,11 +1557,13 @@ impl WorkspaceRepository {
 
     pub fn delete_automation(&self, id: i64) -> Result<Option<i64>, Box<dyn std::error::Error>> {
         let transaction = self.database.connection().unchecked_transaction()?;
-        let notification_id = transaction.query_row(
-            "SELECT notification_id FROM workspace_automations WHERE id = ?",
-            params![id],
-            |row| row.get::<_, Option<i64>>(0),
-        ).optional()?;
+        let notification_id = transaction
+            .query_row(
+                "SELECT notification_id FROM workspace_automations WHERE id = ?",
+                params![id],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()?;
         if notification_id.is_none() {
             let exists: bool = transaction.query_row(
                 "SELECT EXISTS(SELECT 1 FROM workspace_automations WHERE id = ?)",
@@ -1529,7 +1574,10 @@ impl WorkspaceRepository {
                 return Err("The automation could not be found.".into());
             }
         }
-        transaction.execute("DELETE FROM workspace_automations WHERE id = ?", params![id])?;
+        transaction.execute(
+            "DELETE FROM workspace_automations WHERE id = ?",
+            params![id],
+        )?;
         transaction.execute(
             "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
              VALUES ('automation.deleted', 'automation', ?1)",
@@ -1539,7 +1587,9 @@ impl WorkspaceRepository {
         Ok(notification_id.flatten())
     }
 
-    pub fn list_notifications(&self) -> Result<Vec<WorkspaceNotificationRecord>, Box<dyn std::error::Error>> {
+    pub fn list_notifications(
+        &self,
+    ) -> Result<Vec<WorkspaceNotificationRecord>, Box<dyn std::error::Error>> {
         let mut statement = self.database.connection().prepare(
             "SELECT id, title, body, is_read, created_at
              FROM workspace_notifications
@@ -1572,7 +1622,11 @@ impl WorkspaceRepository {
         Ok(self.database.connection().last_insert_rowid())
     }
 
-    pub fn mark_notification_read(&self, id: i64, is_read: bool) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn mark_notification_read(
+        &self,
+        id: i64,
+        is_read: bool,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let changed = self.database.connection().execute(
             "UPDATE workspace_notifications SET is_read = ?1 WHERE id = ?2",
             params![if is_read { 1_i64 } else { 0_i64 }, id],
@@ -1599,8 +1653,11 @@ impl WorkspaceRepository {
     }
 }
 
-
-fn validate_text(value: &str, label: &str, max_chars: usize) -> Result<String, Box<dyn std::error::Error>> {
+fn validate_text(
+    value: &str,
+    label: &str,
+    max_chars: usize,
+) -> Result<String, Box<dyn std::error::Error>> {
     let value = value.trim();
     if value.is_empty() || value.chars().count() > max_chars {
         return Err(format!("{label} must contain between 1 and {max_chars} characters.").into());
@@ -1608,7 +1665,11 @@ fn validate_text(value: &str, label: &str, max_chars: usize) -> Result<String, B
     Ok(value.to_string())
 }
 
-fn validate_text_allow_empty(value: &str, label: &str, max_chars: usize) -> Result<String, Box<dyn std::error::Error>> {
+fn validate_text_allow_empty(
+    value: &str,
+    label: &str,
+    max_chars: usize,
+) -> Result<String, Box<dyn std::error::Error>> {
     let value = value.trim();
     if value.chars().count() > max_chars {
         return Err(format!("{label} must be no longer than {max_chars} characters.").into());
@@ -1616,12 +1677,10 @@ fn validate_text_allow_empty(value: &str, label: &str, max_chars: usize) -> Resu
     Ok(value.to_string())
 }
 
-
-
-
 fn validate_timestamp(value: &str, label: &str) -> Result<(), Box<dyn std::error::Error>> {
     let value = value.trim();
-    let parsed: jiff::Timestamp = value.parse()
+    let parsed: jiff::Timestamp = value
+        .parse()
         .map_err(|_| format!("{label} must be a valid ISO-8601 timestamp."))?;
     let canonical = parsed.to_string();
     if canonical.is_empty() {
@@ -1695,17 +1754,24 @@ mod tests {
 
     #[test]
     fn local_reminders_automations_and_inbox_persist_in_encrypted_database() {
-        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
         let path = std::env::temp_dir().join(format!("miora-workspace-tools-{nonce}.sqlite3"));
         let store = WorkspaceRepository::open(&path, &[0xB6; 32]).unwrap();
 
-        let reminder_id = store.create_reminder(
-            "Water the plants",
-            "Check the balcony pots",
-            "2099-12-31T09:30:00Z",
-            r#"{"frequency":"weekly"}"#,
-        ).unwrap();
-        store.set_reminder_notification_id(reminder_id, Some(1_000_000_123)).unwrap();
+        let reminder_id = store
+            .create_reminder(
+                "Water the plants",
+                "Check the balcony pots",
+                "2099-12-31T09:30:00Z",
+                r#"{"frequency":"weekly"}"#,
+            )
+            .unwrap();
+        store
+            .set_reminder_notification_id(reminder_id, Some(1_000_000_123))
+            .unwrap();
         let reminders = store.list_reminders(false).unwrap();
         assert_eq!(reminders.len(), 1);
         assert_eq!(reminders[0].title, "Water the plants");
@@ -1717,29 +1783,37 @@ mod tests {
         assert!(store.list_reminders(false).unwrap().is_empty());
         assert_eq!(store.list_reminders(true).unwrap().len(), 1);
 
-        let automation_id = store.create_automation(
-            "Weekly review",
-            true,
-            r#"{"kind":"schedule","at":"2099-12-31T10:00:00Z","repeat":"weekly"}"#,
-            r#"[{"type":"notify","title":"Weekly review","body":"Review your notes"}]"#,
-        ).unwrap();
-        store.set_automation_notification_id(
-            automation_id,
-            Some(1_500_000_456),
-            Some("2099-12-31T10:00:00Z"),
-        ).unwrap();
-        store.record_automation_run(
-            automation_id,
-            "completed",
-            r#"[{"type":"notify","status":"sent"}]"#,
-        ).unwrap();
+        let automation_id = store
+            .create_automation(
+                "Weekly review",
+                true,
+                r#"{"kind":"schedule","at":"2099-12-31T10:00:00Z","repeat":"weekly"}"#,
+                r#"[{"type":"notify","title":"Weekly review","body":"Review your notes"}]"#,
+            )
+            .unwrap();
+        store
+            .set_automation_notification_id(
+                automation_id,
+                Some(1_500_000_456),
+                Some("2099-12-31T10:00:00Z"),
+            )
+            .unwrap();
+        store
+            .record_automation_run(
+                automation_id,
+                "completed",
+                r#"[{"type":"notify","status":"sent"}]"#,
+            )
+            .unwrap();
         let automations = store.list_automations().unwrap();
         assert_eq!(automations.len(), 1);
         assert!(automations[0].enabled);
         assert_eq!(automations[0].notification_id, Some(1_500_000_456));
         assert!(automations[0].last_run_at.is_some());
 
-        let notification_id = store.add_notification("Weekly review", "Review your notes").unwrap();
+        let notification_id = store
+            .add_notification("Weekly review", "Review your notes")
+            .unwrap();
         let notifications = store.list_notifications().unwrap();
         assert_eq!(notifications.len(), 1);
         assert_eq!(notifications[0].id, notification_id);
@@ -1747,8 +1821,14 @@ mod tests {
         store.mark_notification_read(notification_id, true).unwrap();
         assert!(store.list_notifications().unwrap()[0].is_read);
 
-        assert_eq!(store.delete_automation(automation_id).unwrap(), Some(1_500_000_456));
-        assert_eq!(store.delete_reminder(reminder_id).unwrap(), Some(1_000_000_123));
+        assert_eq!(
+            store.delete_automation(automation_id).unwrap(),
+            Some(1_500_000_456)
+        );
+        assert_eq!(
+            store.delete_reminder(reminder_id).unwrap(),
+            Some(1_000_000_123)
+        );
 
         drop(store);
         let _ = std::fs::remove_file(&path);
@@ -1759,44 +1839,70 @@ mod tests {
         }
     }
 
-
-
-
-
     #[test]
     fn local_canvas_and_calendar_events_persist_and_validate_links() {
-        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let path = std::env::temp_dir().join(format!("miora-workspace-canvas-events-{nonce}.sqlite3"));
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path =
+            std::env::temp_dir().join(format!("miora-workspace-canvas-events-{nonce}.sqlite3"));
         let store = WorkspaceRepository::open(&path, &[0xC9; 32]).unwrap();
 
-        let first = store.create_canvas_node(None, "Idea one", "Research local apps", 30.0, 40.0, "blue").unwrap();
-        let second = store.create_canvas_node(None, "Idea two", "Build the prototype", 380.0, 60.0, "amber").unwrap();
+        let first = store
+            .create_canvas_node(None, "Idea one", "Research local apps", 30.0, 40.0, "blue")
+            .unwrap();
+        let second = store
+            .create_canvas_node(
+                None,
+                "Idea two",
+                "Build the prototype",
+                380.0,
+                60.0,
+                "amber",
+            )
+            .unwrap();
         let edge = store.create_canvas_edge(first, second, "leads to").unwrap();
         assert_eq!(store.list_canvas_nodes().unwrap().len(), 2);
         assert_eq!(store.list_canvas_edges().unwrap().len(), 1);
         assert_eq!(store.list_canvas_edges().unwrap()[0].id, edge);
-        store.save_canvas_node(first, "Updated idea", "Research offline apps", 80.0, 90.0, "green").unwrap();
+        store
+            .save_canvas_node(
+                first,
+                "Updated idea",
+                "Research offline apps",
+                80.0,
+                90.0,
+                "green",
+            )
+            .unwrap();
         assert_eq!(store.list_canvas_nodes().unwrap()[0].title, "Updated idea");
         store.delete_canvas_node(first).unwrap();
         assert!(store.list_canvas_edges().unwrap().is_empty());
 
-        let event_id = store.create_event(
-            "Planning session",
-            "Local superapp architecture",
-            "2099-12-31T10:00:00Z",
-            Some("2099-12-31T11:00:00Z"),
-            "violet",
-        ).unwrap();
+        let event_id = store
+            .create_event(
+                "Planning session",
+                "Local superapp architecture",
+                "2099-12-31T10:00:00Z",
+                Some("2099-12-31T11:00:00Z"),
+                "violet",
+            )
+            .unwrap();
         let events = store.list_events(None, None).unwrap();
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].id, event_id);
-        assert!(store.create_event(
-            "Invalid",
-            "",
-            "2099-12-31T11:00:00Z",
-            Some("2099-12-31T10:00:00Z"),
-            "default",
-        ).is_err());
+        assert!(
+            store
+                .create_event(
+                    "Invalid",
+                    "",
+                    "2099-12-31T11:00:00Z",
+                    Some("2099-12-31T10:00:00Z"),
+                    "default",
+                )
+                .is_err()
+        );
         store.delete_event(event_id).unwrap();
         assert!(store.list_events(None, None).unwrap().is_empty());
 
@@ -1811,15 +1917,20 @@ mod tests {
 
     #[test]
     fn local_forms_keep_submissions_and_templates_in_sqlcipher() {
-        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
         let path = std::env::temp_dir().join(format!("miora-workspace-forms-{nonce}.sqlite3"));
         let store = WorkspaceRepository::open(&path, &[0xC8; 32]).unwrap();
 
-        let form_id = store.create_form(
-            "Reading log",
-            "Track books you read",
-            r#"{"fields":[{"id":"book","label":"Book","type":"text","required":true}]}"#,
-        ).unwrap();
+        let form_id = store
+            .create_form(
+                "Reading log",
+                "Track books you read",
+                r#"{"fields":[{"id":"book","label":"Book","type":"text","required":true}]}"#,
+            )
+            .unwrap();
         assert_eq!(store.list_forms().unwrap().len(), 1);
         let submission_id = store.submit_form(form_id, r#"{"book":"Dune"}"#).unwrap();
         let submissions = store.list_form_submissions(form_id).unwrap();
@@ -1828,14 +1939,20 @@ mod tests {
         assert!(submissions[0].values_json.contains("Dune"));
 
         store.set_form_enabled(form_id, false).unwrap();
-        assert!(store.submit_form(form_id, r#"{"book":"Foundation"}"#).is_err());
+        assert!(
+            store
+                .submit_form(form_id, r#"{"book":"Foundation"}"#)
+                .is_err()
+        );
         store.set_form_enabled(form_id, true).unwrap();
 
-        let template_id = store.create_template(
-            "Meeting notes",
-            "A simple meeting page",
-            r##"{"title":"Meeting notes","body":"# Agenda\\n\\n## Notes\\n\\n## Actions"}"##,
-        ).unwrap();
+        let template_id = store
+            .create_template(
+                "Meeting notes",
+                "A simple meeting page",
+                r##"{"title":"Meeting notes","body":"# Agenda\\n\\n## Notes\\n\\n## Actions"}"##,
+            )
+            .unwrap();
         assert_eq!(store.list_templates().unwrap().len(), 1);
         store.delete_template(template_id).unwrap();
         assert!(store.list_templates().unwrap().is_empty());
@@ -1853,7 +1970,10 @@ mod tests {
 
     #[test]
     fn local_databases_store_typed_rows_and_saved_views() {
-        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
         let path = std::env::temp_dir().join(format!("miora-workspace-databases-{nonce}.sqlite3"));
         let store = WorkspaceRepository::open(&path, &[0xC7; 32]).unwrap();
 
@@ -1862,32 +1982,56 @@ mod tests {
             {"id":"priority","name":"Priority","type":"number"},
             {"id":"done","name":"Done","type":"checkbox"}
         ]}"#;
-        let database_id = store.create_database("Tasks", "Local tasks", schema).unwrap();
+        let database_id = store
+            .create_database("Tasks", "Local tasks", schema)
+            .unwrap();
         let databases = store.list_databases().unwrap();
         assert_eq!(databases.len(), 1);
         assert_eq!(databases[0].title, "Tasks");
 
-        let row_id = store.create_database_row(
-            database_id,
-            r#"{"name":"Write tests","priority":2,"done":false}"#,
-        ).unwrap();
+        let row_id = store
+            .create_database_row(
+                database_id,
+                r#"{"name":"Write tests","priority":2,"done":false}"#,
+            )
+            .unwrap();
         let rows = store.list_database_rows(database_id).unwrap();
         assert_eq!(rows.len(), 1);
         assert!(rows[0].values_json.contains("Write tests"));
 
-        store.save_database_row(
-            row_id,
-            r#"{"name":"Write all tests","priority":3,"done":true}"#,
-        ).unwrap();
-        assert!(store.list_database_rows(database_id).unwrap()[0].values_json.contains("Write all tests"));
+        store
+            .save_database_row(
+                row_id,
+                r#"{"name":"Write all tests","priority":3,"done":true}"#,
+            )
+            .unwrap();
+        assert!(
+            store.list_database_rows(database_id).unwrap()[0]
+                .values_json
+                .contains("Write all tests")
+        );
 
-        let view_id = store.create_database_view(database_id, "Board", "board", r#"{"groupBy":"done"}"#).unwrap();
+        let view_id = store
+            .create_database_view(database_id, "Board", "board", r#"{"groupBy":"done"}"#)
+            .unwrap();
         let views = store.list_database_views(database_id).unwrap();
         assert_eq!(views.len(), 2);
-        assert!(views.iter().any(|view| view.id == view_id && view.view_type == "board"));
+        assert!(
+            views
+                .iter()
+                .any(|view| view.id == view_id && view.view_type == "board")
+        );
 
-        store.save_database_view(view_id, "Kanban", "board", r#"{"groupBy":"done"}"#).unwrap();
-        assert!(store.list_database_views(database_id).unwrap().iter().any(|view| view.name == "Kanban"));
+        store
+            .save_database_view(view_id, "Kanban", "board", r#"{"groupBy":"done"}"#)
+            .unwrap();
+        assert!(
+            store
+                .list_database_views(database_id)
+                .unwrap()
+                .iter()
+                .any(|view| view.name == "Kanban")
+        );
 
         store.delete_database_row(row_id).unwrap();
         assert!(store.list_database_rows(database_id).unwrap().is_empty());
@@ -1903,7 +2047,10 @@ mod tests {
 
     #[test]
     fn page_revisions_can_be_restored_and_comments_can_be_resolved() {
-        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
         let path = std::env::temp_dir().join(format!("miora-workspace-revisions-{nonce}.sqlite3"));
         let store = WorkspaceRepository::open(&path, &[0xA6; 32]).unwrap();
 
@@ -1919,12 +2066,16 @@ mod tests {
         assert_eq!(revisions.len(), 1);
         assert_eq!(revisions[0].title, "Version one");
 
-        store.restore_page_revision(page_id, revisions[0].id).unwrap();
+        store
+            .restore_page_revision(page_id, revisions[0].id)
+            .unwrap();
         let restored = store.get_page(page_id).unwrap().unwrap();
         assert_eq!(restored.title, "Version one");
         assert_eq!(store.list_page_revisions(page_id).unwrap().len(), 2);
 
-        let comment_id = store.create_comment(page_id, None, "You", "Review this paragraph.").unwrap();
+        let comment_id = store
+            .create_comment(page_id, None, "You", "Review this paragraph.")
+            .unwrap();
         assert_eq!(store.list_comments(page_id).unwrap().len(), 1);
         store.set_comment_resolved(comment_id, true).unwrap();
         assert!(store.list_comments(page_id).unwrap()[0].is_resolved);
@@ -1942,7 +2093,10 @@ mod tests {
 
     #[test]
     fn local_pages_round_trip_and_keep_revision_history_in_encrypted_database() {
-        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
         let path = std::env::temp_dir().join(format!("miora-workspace-{nonce}.sqlite3"));
         let store = WorkspaceRepository::open(&path, &[0xA5; 32]).unwrap();
 
