@@ -25,11 +25,22 @@
   $: days = buildMonthDays(cursor);
   $: monthLabel = cursor.toLocaleDateString([], { month: "long", year: "numeric" });
   $: selectedEvents = events
-    .filter(event => localDateKey(new Date(event.startsAt)) === selectedDate)
+    .filter(event => eventOccursOnDate(event, selectedDate))
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 
   function localDateKey(date: Date): string {
     return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+  }
+
+  function eventOccursOnDate(event: WorkspaceEvent, dateKey: string): boolean {
+    const dayStart = new Date(dateKey + "T00:00:00").getTime();
+    const dayEnd = new Date(dateKey + "T23:59:59.999").getTime();
+    const startsAt = Date.parse(event.startsAt);
+    const endsAt = Date.parse(event.endsAt || event.startsAt);
+    return Number.isFinite(startsAt) &&
+      Number.isFinite(endsAt) &&
+      startsAt <= dayEnd &&
+      endsAt >= dayStart;
   }
 
   function buildMonthDays(date: Date): DayCell[] {
@@ -169,7 +180,7 @@
             onclick={() => selectDay(day)}
           >
             <span>{day.number}</span>
-            {#if events.some(event => localDateKey(new Date(event.startsAt)) === day.key)}
+            {#if events.some(event => eventOccursOnDate(event, day.key))}
               <i></i>
             {/if}
           </button>
