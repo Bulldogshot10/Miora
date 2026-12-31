@@ -2708,9 +2708,9 @@ mod tests {
             )
             .unwrap();
         assert_eq!(events.len(), 2);
-        assert_eq!(events[0].title, "Offset event");
-        assert_eq!(events[1].title, "Overnight event");
-        assert_eq!(events[0].id, event_id);
+        assert_eq!(events[0].title, "Overnight event");
+        assert_eq!(events[1].title, "Offset event");
+        assert_eq!(events[1].id, event_id);
 
         let actual_start = events[1].starts_at.parse::<jiff::Timestamp>().unwrap();
         let actual_end = events[1]
