@@ -430,7 +430,7 @@ fn sqlcipher_migration_preserves_schema_user_version() {
     let user_version: i32 = connection
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(user_version, 3);
+    assert_eq!(user_version, 4);
     drop(connection);
 
     let _ = std::fs::remove_file(&path);
@@ -601,7 +601,7 @@ fn database_rejects_newer_schema_without_downgrading_or_destroying_data() {
                 "
                 CREATE TABLE future_data (value TEXT NOT NULL);
                 INSERT INTO future_data (value) VALUES ('keep-me');
-                PRAGMA user_version = 4;
+                PRAGMA user_version = 5;
                 ",
             )
             .unwrap();
@@ -620,7 +620,7 @@ fn database_rejects_newer_schema_without_downgrading_or_destroying_data() {
     let value: String = connection
         .query_row("SELECT value FROM future_data", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 4);
+    assert_eq!(version, 5);
     assert_eq!(value, "keep-me");
     drop(connection);
 
