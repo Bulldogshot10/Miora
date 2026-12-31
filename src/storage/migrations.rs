@@ -301,7 +301,6 @@ pub fn migrate(connection: &Connection) -> Result<()> {
         )?;
     }
 
-
     if version < 4 {
         connection.execute_batch(
             r#"
