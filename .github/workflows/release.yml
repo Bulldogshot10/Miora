@@ -304,20 +304,12 @@ jobs:
             fi
           done
 
-      - name: Generate SHA-256 checksum
-        run: |
-          find web/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -print0 \
-            | xargs -0 sha256sum > web/src-tauri/gen/android/app/build/outputs/apk/SHA256SUMS.txt
-
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@28ab305d0ffa26d60ec4bd614126329e26c7a0ec # v3.0.4
         with:
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
+          # GitHub automatically attaches source-code ZIP and tar.gz archives.
+          # Upload only the built Android release APK as an additional release asset.
           files: |
             web/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
-            web/src-tauri/gen/android/app/build/outputs/apk/SHA256SUMS.txt
-            Cargo.lock
-            web/package-lock.json
-            web/src-tauri/Cargo.lock
-            web/scripts/prepare-android-widget.mjs
