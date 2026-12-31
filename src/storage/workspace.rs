@@ -1238,6 +1238,57 @@ mod tests {
     }
 
 
+
+    #[test]
+    fn local_databases_store_typed_rows_and_saved_views() {
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("miora-workspace-databases-{nonce}.sqlite3"));
+        let store = WorkspaceRepository::open(&path, &[0xC7; 32]).unwrap();
+
+        let schema = r#"{"properties":[
+            {"id":"name","name":"Name","type":"text"},
+            {"id":"priority","name":"Priority","type":"number"},
+            {"id":"done","name":"Done","type":"checkbox"}
+        ]}"#;
+        let database_id = store.create_database("Tasks", "Local tasks", schema).unwrap();
+        let databases = store.list_databases().unwrap();
+        assert_eq!(databases.len(), 1);
+        assert_eq!(databases[0].title, "Tasks");
+
+        let row_id = store.create_database_row(
+            database_id,
+            r#"{"name":"Write tests","priority":2,"done":false}"#,
+        ).unwrap();
+        let rows = store.list_database_rows(database_id).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].values_json.contains("Write tests"));
+
+        store.save_database_row(
+            row_id,
+            r#"{"name":"Write all tests","priority":3,"done":true}"#,
+        ).unwrap();
+        assert!(store.list_database_rows(database_id).unwrap()[0].values_json.contains("Write all tests"));
+
+        let view_id = store.create_database_view(database_id, "Board", "board", r#"{"groupBy":"done"}"#).unwrap();
+        let views = store.list_database_views(database_id).unwrap();
+        assert_eq!(views.len(), 2);
+        assert!(views.iter().any(|view| view.id == view_id && view.view_type == "board"));
+
+        store.save_database_view(view_id, "Kanban", "board", r#"{"groupBy":"done"}"#).unwrap();
+        assert!(store.list_database_views(database_id).unwrap().iter().any(|view| view.name == "Kanban"));
+
+        store.delete_database_row(row_id).unwrap();
+        assert!(store.list_database_rows(database_id).unwrap().is_empty());
+
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+        for suffix in ["-wal", "-shm"] {
+            let mut sidecar = path.as_os_str().to_os_string();
+            sidecar.push(suffix);
+            let _ = std::fs::remove_file(std::path::PathBuf::from(sidecar));
+        }
+    }
+
     #[test]
     fn page_revisions_can_be_restored_and_comments_can_be_resolved() {
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
