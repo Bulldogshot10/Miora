@@ -167,7 +167,17 @@ function parseRepeatFrequency(json: string): RepeatFrequency {
  * Restore scheduled notifications at app startup. This also migrates schedules
  * created by older builds that used the non-persistent single-notification API.
  */
-export async function resyncWorkspaceSchedules(): Promise<void> {
+let workspaceResyncInFlight: Promise<void> | null = null;
+
+export function resyncWorkspaceSchedules(): Promise<void> {
+  if (workspaceResyncInFlight) return workspaceResyncInFlight;
+  workspaceResyncInFlight = resyncWorkspaceSchedulesInternal().finally(() => {
+    workspaceResyncInFlight = null;
+  });
+  return workspaceResyncInFlight;
+}
+
+async function resyncWorkspaceSchedulesInternal(): Promise<void> {
   if (!supportsScheduledNotifications() || !(await isNotificationPermissionGranted())) return;
 
   const [reminders, automations] = await Promise.all([
@@ -184,16 +194,20 @@ export async function resyncWorkspaceSchedules(): Promise<void> {
     const expectedId = reminderNotificationId(reminder.id);
     if (pendingIds.has(expectedId)) continue;
 
-    const id = await scheduleWorkspaceNotification("reminder", {
-      id: reminder.id,
-      title: "Miora reminder: " + reminder.title,
-      body: reminder.body || "Your reminder is due.",
-      dueAt: reminder.dueAt,
-      repeat,
-    });
-    if (id !== null) {
-      await setWorkspaceReminderNotificationId(reminder.id, id);
-      pendingIds.add(id);
+    try {
+      const id = await scheduleWorkspaceNotification("reminder", {
+        id: reminder.id,
+        title: "Miora reminder: " + reminder.title,
+        body: reminder.body || "Your reminder is due.",
+        dueAt: reminder.dueAt,
+        repeat,
+      });
+      if (id !== null) {
+        await setWorkspaceReminderNotificationId(reminder.id, id);
+        pendingIds.add(id);
+      }
+    } catch (cause) {
+      console.error("Could not restore Miora reminder notification:", cause);
     }
   }
 
