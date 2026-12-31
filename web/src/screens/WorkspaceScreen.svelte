@@ -10,6 +10,7 @@
     deleteWorkspacePage,
     getWorkspacePage,
     listWorkspacePages,
+    restoreWorkspacePage,
     saveWorkspacePage,
     searchWorkspacePages,
     setWorkspaceFavorite,
@@ -218,9 +219,28 @@
     }
   }
 
-  function openPageFromFeature(id: number) {
-    navigate("pages");
-    void openPage(id);
+  async function openPageFromFeature(id: number) {
+    openPageSequence += 1;
+    activeSection = "pages";
+    error = "";
+    message = "";
+    search = "";
+    selectedId = null;
+    title = "";
+    bodyText = "";
+    tagsText = "";
+    aliasesText = "";
+    const page = await getWorkspacePage(id);
+    if (!page) {
+      error = "Page not found.";
+      return;
+    }
+    if (page.isArchived) {
+      await restoreWorkspacePage(id);
+      message = "Restored from Archive";
+    }
+    await refresh();
+    await openPage(id);
   }
 
   async function openPage(id: number) {

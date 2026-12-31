@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listWorkspacePages } from "./workspace-api";
-import { listWorkspaceNoteReflections, type WorkspaceNoteReflection } from "./workspace-review-api";
+import type { WorkspaceNoteReflection } from "./workspace-review-api";
 
 export type WorkspaceProgressRange = "all" | "30d" | "12m";
 
