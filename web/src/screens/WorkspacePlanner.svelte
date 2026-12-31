@@ -32,7 +32,6 @@
     type WorkspaceReminder,
   } from "$lib/workspace-tools-api";
   import {
-    automationNotificationId,
     reminderNotificationId,
     cancelWorkspaceNotification,
     ensureNotificationPermission,
