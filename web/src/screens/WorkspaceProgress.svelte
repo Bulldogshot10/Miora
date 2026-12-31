@@ -314,7 +314,7 @@
   {/if}
 
   {#if historyPage}
-    <div class="workspace-feature-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) closeHistory(); }}>
+    <div class="workspace-feature-backdrop" role="presentation">
       <section class="workspace-feature-dialog workspace-progress-history-dialog" role="dialog" aria-modal="true" aria-labelledby="progress-history-title">
         <header>
           <div><p class="workspace-eyebrow">A NOTE THROUGH TIME</p><h3 id="progress-history-title">{historyPage.pageIcon || "📄"} {historyPage.pageTitle || "Untitled note"}</h3><p>Saved versions captured as your writing changed.</p></div>
