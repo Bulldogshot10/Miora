@@ -70,7 +70,7 @@
 
   function appendMarkdown(prefix: string, suffix = "") {
     const content = prefix + suffix;
-    bodyText = bodyText ? bodyText.replace(/\\s*$/, "") + "\\n\\n" + content : content;
+    bodyText = bodyText ? bodyText.replace(/\s*$/, "") + "\n\n" + content : content;
   }
 
   function exportMarkdown() {
@@ -86,12 +86,12 @@
       "aliases: [" + properties.aliases.map(value => JSON.stringify(value)).join(", ") + "]",
       "---",
       "",
-    ].join("\\n");
-    const blob = new Blob([frontmatter, bodyText, "\\n"], { type: "text/markdown;charset=utf-8" });
+    ].join("\n");
+    const blob = new Blob([frontmatter, bodyText, "\n"], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = (title.trim() || "untitled").replace(/[^a-z0-9-_ ]/gi, "").trim().replace(/\\s+/g, "-") + ".md";
+    anchor.download = (title.trim() || "untitled").replace(/[^a-z0-9-_ ]/gi, "").trim().replace(/\s+/g, "-") + ".md";
     anchor.click();
     URL.revokeObjectURL(url);
   }
@@ -102,17 +102,17 @@
     if (!file) return;
     try {
       const markdown = await file.text();
-      const match = markdown.match(/^---\\s*\\n([\\s\\S]*?)\\n---\\s*\\n?/);
+      const match = markdown.match(/^---\s*\n([\s\S]*?)\n---\s*\n?/);
       let body = markdown;
       if (match) {
         body = markdown.slice(match[0].length);
-        const titleMatch = match[1].match(/^title:\\s*(.+)$/m);
-        const tagsMatch = match[1].match(/^tags:\\s*\\[(.*?)\\]\\s*$/m);
-        const aliasesMatch = match[1].match(/^aliases:\\s*\\[(.*?)\\]\\s*$/m);
+        const titleMatch = match[1].match(/^title:\s*(.+)$/m);
+        const tagsMatch = match[1].match(/^tags:\s*\[(.*?)\]\s*$/m);
+        const aliasesMatch = match[1].match(/^aliases:\s*\[(.*?)\]\s*$/m);
         if (titleMatch) {
           try { title = String(JSON.parse(titleMatch[1])); } catch { title = titleMatch[1].trim(); }
         } else if (!title.trim()) {
-          title = file.name.replace(/\\.md$/i, "");
+          title = file.name.replace(/\.md$/i, "");
         }
         const parseYamlList = (value: string | undefined) => {
           if (!value) return [];
@@ -122,7 +122,7 @@
         tagsText = parseYamlList(tagsMatch?.[1]).join(", ");
         aliasesText = parseYamlList(aliasesMatch?.[1]).join(", ");
       } else if (!title.trim()) {
-        title = file.name.replace(/\\.md$/i, "");
+        title = file.name.replace(/\.md$/i, "");
       }
       bodyText = body;
       message = "Markdown imported. Save the page to keep the changes.";
@@ -149,7 +149,7 @@
     const id = await createWorkspacePage(date);
     await refresh();
     await openPage(id);
-    bodyText = "# " + date + "\\n\\n";
+    bodyText = "# " + date + "\n\n";
   }
 
 
@@ -394,9 +394,9 @@
             <button type="button" onclick={() => appendMarkdown("*italic*")}>Italic</button>
             <button type="button" onclick={() => appendMarkdown("- [ ] ")}>Task</button>
             <button type="button" onclick={() => appendMarkdown("> ")}>Quote</button>
-            <button type="button" onclick={() => appendMarkdown("```\\n", "\\n```")}>Code</button>
+            <button type="button" onclick={() => appendMarkdown("```\n", "\n```")}>Code</button>
             <button type="button" onclick={() => appendMarkdown("[link](https://example.com)")}>Link</button>
-            <button type="button" onclick={() => appendMarkdown("| Column 1 | Column 2 |\\n| --- | --- |\\n| Value | Value |")}>Table</button>
+            <button type="button" onclick={() => appendMarkdown("| Column 1 | Column 2 |\n| --- | --- |\n| Value | Value |")}>Table</button>
           </div>
 
           <div class="workspace-document-actions">
