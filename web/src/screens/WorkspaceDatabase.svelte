@@ -501,13 +501,13 @@
     </section>
 
     <nav class="workspace-db-views" aria-label="Database view">
-      <button class:active={activeView === "table"} type="button" onclick={() => setView("table")}>
+      <button class:active={activeView === "table"} aria-pressed={activeView === "table"} type="button" onclick={() => setView("table")}>
         <Table2 size={15} /> Table
       </button>
-      <button class:active={activeView === "board"} type="button" onclick={() => setView("board")}>
+      <button class:active={activeView === "board"} aria-pressed={activeView === "board"} type="button" onclick={() => setView("board")}>
         <LayoutGrid size={15} /> Board
       </button>
-      <button class:active={activeView === "list"} type="button" onclick={() => setView("list")}>
+      <button class:active={activeView === "list"} aria-pressed={activeView === "list"} type="button" onclick={() => setView("list")}>
         <List size={15} /> List
       </button>
     </nav>
