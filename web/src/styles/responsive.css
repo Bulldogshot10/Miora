@@ -1,7 +1,5 @@
 /* Consolidated responsive rules. Keep this file after component styles. */
 
-
-
 @media (max-width: 760px) {
 .header-inner {
     width: calc(100% - 32px);
@@ -292,10 +290,6 @@
     font-size: 10px;
   }
 
-.workspace-section-nav {
-    grid-template-columns: repeat(5, max-content);
-  }
-
   .workspace-database-shell {
     padding: 14px 12px 24px;
   }
@@ -325,10 +319,6 @@
     min-width: 100%;
   }
 
-.workspace-section-nav {
-    grid-template-columns: repeat(6, max-content);
-  }
-
   .workspace-canvas-shell {
     padding: 14px 12px 24px;
   }
@@ -350,10 +340,6 @@
     grid-column: auto;
   }
 
-.workspace-section-nav {
-    grid-template-columns: repeat(7, max-content);
-  }
-
   .workspace-calendar-shell {
     padding: 14px 12px 24px;
   }
@@ -364,10 +350,6 @@
 
   .workspace-calendar-layout {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-.workspace-section-nav {
-    grid-template-columns: repeat(9, max-content);
   }
 
   .workspace-studio-shell {
@@ -629,6 +611,25 @@
   .workspace-studio-form,
   .workspace-studio-list {
     border-radius: 13px;
+  }
+
+  .workspace-page-extras {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-top: 15px;
+  }
+
+  .workspace-extra-panel {
+    padding: 14px;
+  }
+
+  .workspace-db-detail-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .workspace-db-header-actions {
+    justify-content: flex-start;
   }
 }
 
