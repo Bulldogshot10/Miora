@@ -17,8 +17,9 @@ use miora::engine::{
 use miora::storage::{
     repository::{DailyCheckinBackupRecord, PeriodBackupRecord, PeriodBleedingRecord, Repository},
     workspace::{
-        WorkspaceAutomationRecord, WorkspaceNotificationRecord, WorkspacePageRecord,
-        WorkspaceReminderRecord, WorkspaceRepository,
+        WorkspaceAutomationRecord, WorkspaceCommentRecord, WorkspaceNotificationRecord,
+        WorkspacePageRecord, WorkspacePageRevisionRecord, WorkspaceReminderRecord,
+        WorkspaceRepository,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -113,6 +114,59 @@ struct WorkspacePageDto {
     updated_at: String,
 }
 
+
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspacePageRevisionDto {
+    id: i64,
+    page_id: i64,
+    title: String,
+    body_json: String,
+    properties_json: String,
+    created_at: String,
+}
+
+impl From<WorkspacePageRevisionRecord> for WorkspacePageRevisionDto {
+    fn from(record: WorkspacePageRevisionRecord) -> Self {
+        Self {
+            id: record.id,
+            page_id: record.page_id,
+            title: record.title,
+            body_json: record.body_json,
+            properties_json: record.properties_json,
+            created_at: record.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceCommentDto {
+    id: i64,
+    page_id: i64,
+    parent_id: Option<i64>,
+    author_label: String,
+    body: String,
+    is_resolved: bool,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<WorkspaceCommentRecord> for WorkspaceCommentDto {
+    fn from(record: WorkspaceCommentRecord) -> Self {
+        Self {
+            id: record.id,
+            page_id: record.page_id,
+            parent_id: record.parent_id,
+            author_label: record.author_label,
+            body: record.body,
+            is_resolved: record.is_resolved,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+        }
+    }
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -990,6 +1044,80 @@ fn workspace_search_pages(
 }
 
 
+
+#[tauri::command]
+fn workspace_list_page_revisions(
+    page_id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspacePageRevisionDto>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.list_page_revisions(page_id)
+        .map(|items| items.into_iter().map(WorkspacePageRevisionDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_restore_page_revision(
+    page_id: i64,
+    revision_id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.restore_page_revision(page_id, revision_id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_comments(
+    page_id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceCommentDto>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.list_comments(page_id)
+        .map(|items| items.into_iter().map(WorkspaceCommentDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_comment(
+    page_id: i64,
+    parent_id: Option<i64>,
+    author_label: String,
+    body: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.create_comment(page_id, parent_id, &author_label, &body)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_set_comment_resolved(
+    id: i64,
+    resolved: bool,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.set_comment_resolved(id, resolved)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_comment(
+    id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.delete_comment(id)
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 fn workspace_list_reminders(
     include_completed: bool,
@@ -1227,6 +1355,12 @@ pub fn run() {
             workspace_archive_page,
             workspace_delete_page,
             workspace_search_pages,
+            workspace_list_page_revisions,
+            workspace_restore_page_revision,
+            workspace_list_comments,
+            workspace_create_comment,
+            workspace_set_comment_resolved,
+            workspace_delete_comment,
             workspace_list_reminders,
             workspace_create_reminder,
             workspace_set_reminder_notification_id,
