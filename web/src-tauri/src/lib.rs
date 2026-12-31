@@ -14,8 +14,9 @@ use miora::engine::{
     statistics::mean,
     symptom_model::{probability_on_cycle_day, SymptomObservation},
 };
-use miora::storage::repository::{
-    DailyCheckinBackupRecord, PeriodBackupRecord, PeriodBleedingRecord, Repository,
+use miora::storage::{
+    repository::{DailyCheckinBackupRecord, PeriodBackupRecord, PeriodBleedingRecord, Repository},
+    workspace::{WorkspacePageRecord, WorkspaceRepository},
 };
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
@@ -27,6 +28,7 @@ static DATABASE_KEY: OnceLock<Zeroizing<Vec<u8>>> = OnceLock::new();
 
 struct BackendState {
     repository: Mutex<Repository>,
+    workspace_repository: Mutex<WorkspaceRepository>,
 }
 
 #[derive(Debug, Serialize)]
@@ -90,6 +92,39 @@ struct DashboardSnapshot {
     phase: Option<CyclePhaseSnapshot>,
     symptom_patterns: Vec<SymptomPatternSnapshot>,
     bleeding_prompt: Option<BleedingPrompt>,
+}
+
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspacePageDto {
+    id: i64,
+    title: String,
+    icon: String,
+    parent_id: Option<i64>,
+    body_json: String,
+    properties_json: String,
+    is_favorite: bool,
+    is_archived: bool,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<WorkspacePageRecord> for WorkspacePageDto {
+    fn from(page: WorkspacePageRecord) -> Self {
+        Self {
+            id: page.id,
+            title: page.title,
+            icon: page.icon,
+            parent_id: page.parent_id,
+            body_json: page.body_json,
+            properties_json: page.properties_json,
+            is_favorite: page.is_favorite,
+            is_archived: page.is_archived,
+            created_at: page.created_at,
+            updated_at: page.updated_at,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -758,6 +793,116 @@ fn save_daily_checkin(
     dashboard_snapshot(&repository)
 }
 
+
+#[tauri::command]
+fn workspace_list_pages(backend: State<'_, BackendState>) -> Result<Vec<WorkspacePageDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .list_pages()
+        .map(|pages| pages.into_iter().map(WorkspacePageDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_get_page(id: i64, backend: State<'_, BackendState>) -> Result<Option<WorkspacePageDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .get_page(id)
+        .map(|page| page.map(WorkspacePageDto::from))
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_page(
+    title: String,
+    parent_id: Option<i64>,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .create_page(&title, parent_id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_save_page(
+    id: i64,
+    title: String,
+    icon: String,
+    body_json: String,
+    properties_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .save_page(id, &title, &icon, &body_json, &properties_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_set_favorite(
+    id: i64,
+    favorite: bool,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .set_favorite(id, favorite)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_archive_page(id: i64, backend: State<'_, BackendState>) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .archive_page(id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_page(id: i64, backend: State<'_, BackendState>) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .delete_page(id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_search_pages(
+    query: String,
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspacePageDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .search_pages(&query)
+        .map(|pages| pages.into_iter().map(WorkspacePageDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
 #[cfg(not(target_os = "android"))]
 fn initialize_desktop_database_key() -> Result<(), String> {
     if DATABASE_KEY.get().is_some() {
@@ -801,12 +946,15 @@ pub fn run() {
             let database_key = DATABASE_KEY.get().ok_or_else(|| {
                 std::io::Error::other("Android Keystore database key is not initialized")
             })?;
-            let repository =
-                Repository::open(&app_data_dir.join("miora.sqlite3"), database_key.as_slice())
-                    .map_err(|error| std::io::Error::other(error.to_string()))?;
+            let database_path = app_data_dir.join("miora.sqlite3");
+            let repository = Repository::open(&database_path, database_key.as_slice())
+                .map_err(|error| std::io::Error::other(error.to_string()))?;
+            let workspace_repository = WorkspaceRepository::open(&database_path, database_key.as_slice())
+                .map_err(|error| std::io::Error::other(error.to_string()))?;
 
             app.manage(BackendState {
                 repository: Mutex::new(repository),
+                workspace_repository: Mutex::new(workspace_repository),
             });
 
             Ok(())
@@ -818,7 +966,15 @@ pub fn run() {
             get_daily_checkin,
             save_daily_checkin,
             export_backup,
-            restore_backup
+            restore_backup,
+            workspace_list_pages,
+            workspace_get_page,
+            workspace_create_page,
+            workspace_save_page,
+            workspace_set_favorite,
+            workspace_archive_page,
+            workspace_delete_page,
+            workspace_search_pages
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Miora");
