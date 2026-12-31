@@ -16,6 +16,7 @@
     type WorkspacePage,
   } from "$lib/workspace-api";
   import WorkspacePlanner from "./WorkspacePlanner.svelte";
+  import WorkspacePageExtras from "./WorkspacePageExtras.svelte";
   import { markdownToTiptapDocument, tiptapDocumentToMarkdown } from "$lib/workspace-markdown";
 
   type Section = "pages" | "reminders" | "automations" | "inbox";
@@ -31,7 +32,7 @@
   let activeSection: Section = "pages";
   let tagsText = "";
   let aliasesText = "";
-  let importInput: HTMLInputElement;
+  let importInput: HTMLInputElement | undefined;
 
   $: visiblePages = pages;
   $: searchLabel = search.trim() ? "Search results" : "Your pages";
@@ -236,6 +237,12 @@
     }
   }
 
+  async function refreshSelectedPage() {
+    if (selectedId === null) return;
+    await openPage(selectedId);
+    await refresh();
+  }
+
   async function toggleFavorite(page: WorkspacePage) {
     try {
       await setWorkspaceFavorite(page.id, !page.isFavorite);
@@ -423,6 +430,7 @@
             </button>
           </div>
         </div>
+        <WorkspacePageExtras pageId={selectedId} onRestored={refreshSelectedPage} />
       {/if}
     {:else}
       <WorkspacePlanner section={activeSection} />
