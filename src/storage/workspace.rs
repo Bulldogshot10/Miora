@@ -679,7 +679,7 @@ impl WorkspaceRepository {
         let mut statement = self.database.connection().prepare(
             "SELECT id, title, description, starts_at, ends_at, color, created_at, updated_at
              FROM workspace_events
-             WHERE (?1 IS NULL OR julianday(starts_at) >= julianday(?1))
+             WHERE (?1 IS NULL OR julianday(COALESCE(ends_at, starts_at)) >= julianday(?1))
                AND (?2 IS NULL OR julianday(starts_at) <= julianday(?2))
              ORDER BY julianday(starts_at) ASC, id ASC
              LIMIT 2000",
@@ -2691,15 +2691,26 @@ mod tests {
             )
             .unwrap();
 
+        store
+            .create_event(
+                "Overnight event",
+                "",
+                "2099-12-31T04:00:00Z",
+                Some("2099-12-31T07:30:00Z"),
+                "default",
+            )
+            .unwrap();
+
         let events = store
             .list_events(
-                Some("2099-12-31T06:00:00Z"),
+                Some("2099-12-31T07:00:00Z"),
                 Some("2099-12-31T09:00:00Z"),
             )
             .unwrap();
         assert_eq!(events.len(), 2);
-        assert_eq!(events[0].title, "Earlier event");
-        assert_eq!(events[1].id, event_id);
+        assert_eq!(events[0].title, "Offset event");
+        assert_eq!(events[1].title, "Overnight event");
+        assert_eq!(events[0].id, event_id);
 
         let actual_start = events[1].starts_at.parse::<jiff::Timestamp>().unwrap();
         let actual_end = events[1]
