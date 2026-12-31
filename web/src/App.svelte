@@ -90,7 +90,7 @@
       hasUnsavedCheckin = false;
     }
     activeTab = tab;
-    statusMessage = "";
+    clearStatus();
   }
 
   async function handlePeriodSave(date: string, endDate: string | null) {
@@ -100,7 +100,7 @@
     }
 
     busy = true;
-    statusMessage = "";
+    clearStatus();
     errorMessage = "";
     try {
       const alreadyLogged = snapshot.periodStarts.includes(date);
@@ -121,7 +121,7 @@
     busy = true;
     try {
       snapshot = await saveDailyCheckin(input);
-      statusMessage = "";
+      clearStatus();
     } finally {
       busy = false;
     }
@@ -136,7 +136,7 @@
     if (!prompt || busy) return;
 
     busy = true;
-    statusMessage = "";
+    clearStatus();
     try {
       snapshot = await reportBleedingStatus(
         prompt.periodStart,
