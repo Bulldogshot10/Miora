@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import {
     Archive, CalendarClock, CalendarDays, ClipboardList, Database, FilePlus2, FolderPlus, Heart, Inbox, Search, Save, PanelsTopLeft, BookOpen,
-    Trash2, Workflow,
+    History, Sparkles, Trash2, Workflow,
   } from "@lucide/svelte";
   import {
     archiveWorkspacePage,
@@ -21,9 +21,13 @@
   import WorkspaceCanvas from "./WorkspaceCanvas.svelte";
   import WorkspaceCalendar from "./WorkspaceCalendar.svelte";
   import WorkspaceStudio from "./WorkspaceStudio.svelte";
+  import WorkspaceReviewQueue from "./WorkspaceReviewQueue.svelte";
+  import WorkspaceNoteReview from "./WorkspaceNoteReview.svelte";
+  import WorkspaceProgress from "./WorkspaceProgress.svelte";
+  import WorkspaceArchive from "./WorkspaceArchive.svelte";
   import { markdownToTiptapDocument, tiptapDocumentToMarkdown } from "$lib/workspace-markdown";
 
-  type Section = "pages" | "databases" | "canvas" | "calendar" | "forms" | "templates" | "reminders" | "automations" | "inbox";
+  type Section = "pages" | "databases" | "canvas" | "calendar" | "forms" | "templates" | "reminders" | "automations" | "inbox" | "review" | "progress" | "archive";
 
   let pages: WorkspacePage[] = [];
   let selectedId: number | null = null;
@@ -214,6 +218,11 @@
     }
   }
 
+  function openPageFromFeature(id: number) {
+    navigate("pages");
+    void openPage(id);
+  }
+
   async function openPage(id: number) {
     const requestId = ++openPageSequence;
     error = "";
@@ -374,6 +383,18 @@
         <Inbox size={16} />
         <span>Inbox</span>
       </button>
+      <button class:active={activeSection === "review"} aria-current={activeSection === "review" ? "page" : undefined} type="button" onclick={() => navigate("review")}>
+        <Sparkles size={16} />
+        <span>Review notes</span>
+      </button>
+      <button class:active={activeSection === "progress"} aria-current={activeSection === "progress" ? "page" : undefined} type="button" onclick={() => navigate("progress")}>
+        <History size={16} />
+        <span>Your progress</span>
+      </button>
+      <button class:active={activeSection === "archive"} aria-current={activeSection === "archive" ? "page" : undefined} type="button" onclick={() => navigate("archive")}>
+        <Archive size={16} />
+        <span>Archive</span>
+      </button>
     </nav>
 
     {#if activeSection === "pages"}
@@ -486,6 +507,7 @@
             </button>
           </div>
         </div>
+        <WorkspaceNoteReview pageId={selectedId} {title} icon="📄" />
         <WorkspacePageExtras pageId={selectedId} onRestored={refreshSelectedPage} />
       {/if}
     {:else}
@@ -497,6 +519,12 @@
         <WorkspaceCalendar />
       {:else if activeSection === "forms" || activeSection === "templates"}
         <WorkspaceStudio section={activeSection} />
+      {:else if activeSection === "review"}
+        <WorkspaceReviewQueue onOpenPage={openPageFromFeature} />
+      {:else if activeSection === "progress"}
+        <WorkspaceProgress onOpenPage={openPageFromFeature} />
+      {:else if activeSection === "archive"}
+        <WorkspaceArchive onOpenPage={openPageFromFeature} onRestored={() => void refresh()} />
       {:else}
         <WorkspacePlanner section={activeSection as "reminders" | "automations" | "inbox"} />
       {/if}
