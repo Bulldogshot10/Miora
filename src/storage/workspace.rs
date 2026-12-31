@@ -218,6 +218,19 @@ impl WorkspaceRepository {
 
 
 
+
+#[derive(Debug, Clone)]
+pub struct WorkspaceEventRecord {
+    pub id: i64,
+    pub title: String,
+    pub description: String,
+    pub starts_at: String,
+    pub ends_at: Option<String>,
+    pub color: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct WorkspaceCanvasNodeRecord {
     pub id: i64,
@@ -334,6 +347,110 @@ pub struct WorkspaceNotificationRecord {
 impl WorkspaceRepository {
 
 
+
+
+    pub fn list_events(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+    ) -> Result<Vec<WorkspaceEventRecord>, Box<dyn std::error::Error>> {
+        let mut statement = self.database.connection().prepare(
+            "SELECT id, title, description, starts_at, ends_at, color, created_at, updated_at
+             FROM workspace_events
+             WHERE (?1 IS NULL OR starts_at >= ?1)
+               AND (?2 IS NULL OR starts_at <= ?2)
+             ORDER BY starts_at ASC, id ASC
+             LIMIT 2000",
+        )?;
+        let rows = statement.query_map(params![from, to], |row| {
+            Ok(WorkspaceEventRecord {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                description: row.get(2)?,
+                starts_at: row.get(3)?,
+                ends_at: row.get(4)?,
+                color: row.get(5)?,
+                created_at: row.get(6)?,
+                updated_at: row.get(7)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn create_event(
+        &self,
+        title: &str,
+        description: &str,
+        starts_at: &str,
+        ends_at: Option<&str>,
+        color: &str,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        let title = validate_text(title, "Event title", 160)?;
+        let description = validate_text_allow_empty(description, "Event description", 4_000)?;
+        validate_timestamp(starts_at, "Event start")?;
+        if let Some(end) = ends_at {
+            validate_timestamp(end, "Event end")?;
+            if end <= starts_at {
+                return Err("Event end must be later than its start.".into());
+            }
+        }
+        let color = validate_canvas_color(color)?;
+        self.database.connection().execute(
+            "INSERT INTO workspace_events (title, description, starts_at, ends_at, color)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![title, description, starts_at, ends_at, color],
+        )?;
+        let id = self.database.connection().last_insert_rowid();
+        self.database.connection().execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('event.created', 'event', ?1)",
+            params![id],
+        )?;
+        Ok(id)
+    }
+
+    pub fn save_event(
+        &self,
+        id: i64,
+        title: &str,
+        description: &str,
+        starts_at: &str,
+        ends_at: Option<&str>,
+        color: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let title = validate_text(title, "Event title", 160)?;
+        let description = validate_text_allow_empty(description, "Event description", 4_000)?;
+        validate_timestamp(starts_at, "Event start")?;
+        if let Some(end) = ends_at {
+            validate_timestamp(end, "Event end")?;
+            if end <= starts_at {
+                return Err("Event end must be later than its start.".into());
+            }
+        }
+        let color = validate_canvas_color(color)?;
+        let changed = self.database.connection().execute(
+            "UPDATE workspace_events
+             SET title = ?1, description = ?2, starts_at = ?3, ends_at = ?4,
+                 color = ?5, updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?6",
+            params![title, description, starts_at, ends_at, color, id],
+        )?;
+        if changed == 0 {
+            return Err("The event could not be found.".into());
+        }
+        Ok(())
+    }
+
+    pub fn delete_event(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
+        let changed = self.database.connection().execute(
+            "DELETE FROM workspace_events WHERE id = ?1",
+            params![id],
+        )?;
+        if changed == 0 {
+            return Err("The event could not be found.".into());
+        }
+        Ok(())
+    }
 
     pub fn list_canvas_nodes(&self) -> Result<Vec<WorkspaceCanvasNodeRecord>, Box<dyn std::error::Error>> {
         let mut statement = self.database.connection().prepare(
@@ -1306,6 +1423,18 @@ fn validate_text_allow_empty(value: &str, label: &str, max_chars: usize) -> Resu
 }
 
 
+
+
+fn validate_timestamp(value: &str, label: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let value = value.trim();
+    let parsed: jiff::Timestamp = value.parse()
+        .map_err(|_| format!("{label} must be a valid ISO-8601 timestamp."))?;
+    let canonical = parsed.to_string();
+    if canonical.is_empty() {
+        return Err(format!("{label} must be a valid ISO-8601 timestamp.").into());
+    }
+    Ok(())
+}
 
 fn validate_canvas_color(value: &str) -> Result<&'static str, Box<dyn std::error::Error>> {
     match value {
