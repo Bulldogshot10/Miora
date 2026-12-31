@@ -538,7 +538,7 @@
       {:else if activeSection === "calendar"}
         <WorkspaceCalendar />
       {:else if activeSection === "forms" || activeSection === "templates"}
-        <WorkspaceStudio section={activeSection} />
+        <WorkspaceStudio section={activeSection} onOpenPage={openPageFromFeature} />
       {:else if activeSection === "review"}
         <WorkspaceReviewQueue onOpenPage={openPageFromFeature} />
       {:else if activeSection === "progress"}
