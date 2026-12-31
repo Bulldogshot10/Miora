@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import {
-    Archive, CalendarClock, Database, FilePlus2, FolderPlus, Heart, Inbox, Search, Save,
+    Archive, CalendarClock, Database, FilePlus2, FolderPlus, Heart, Inbox, Search, Save, Workflow, PanelsTopLeft,
     Trash2, Workflow,
   } from "@lucide/svelte";
   import {
@@ -18,9 +18,10 @@
   import WorkspacePlanner from "./WorkspacePlanner.svelte";
   import WorkspacePageExtras from "./WorkspacePageExtras.svelte";
   import WorkspaceDatabase from "./WorkspaceDatabase.svelte";
+  import WorkspaceCanvas from "./WorkspaceCanvas.svelte";
   import { markdownToTiptapDocument, tiptapDocumentToMarkdown } from "$lib/workspace-markdown";
 
-  type Section = "pages" | "databases" | "reminders" | "automations" | "inbox";
+  type Section = "pages" | "databases" | "canvas" | "reminders" | "automations" | "inbox";
 
   let pages: WorkspacePage[] = [];
   let selectedId: number | null = null;
@@ -311,6 +312,10 @@
         <Database size={16} />
         <span>Databases</span>
       </button>
+      <button class:active={activeSection === "canvas"} type="button" onclick={() => navigate("canvas")}>
+        <PanelsTopLeft size={16} />
+        <span>Canvas</span>
+      </button>
       <button class:active={activeSection === "reminders"} type="button" onclick={() => navigate("reminders")}>
         <CalendarClock size={16} />
         <span>Reminders</span>
@@ -440,6 +445,8 @@
     {:else}
       {#if activeSection === "databases"}
         <WorkspaceDatabase />
+      {:else if activeSection === "canvas"}
+        <WorkspaceCanvas />
       {:else}
         <WorkspacePlanner section={activeSection as "reminders" | "automations" | "inbox"} />
       {/if}
