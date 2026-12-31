@@ -148,20 +148,34 @@
       </a>
 
       <nav class="desktop-nav" aria-label="Main navigation">
-        <button class:active={activeModule === "cycle"} onclick={() => { activeModule = "cycle"; }}>Cycle</button>
-        <button class:active={activeModule === "workspace"} onclick={() => { activeModule = "workspace"; }}>Workspace</button>
+        <div class="module-switch" role="group" aria-label="App modules">
+          <button
+            class:active={activeModule === "cycle"}
+            aria-pressed={activeModule === "cycle"}
+            onclick={() => { activeModule = "cycle"; }}
+          >Cycle</button>
+          <button
+            class:active={activeModule === "workspace"}
+            aria-pressed={activeModule === "workspace"}
+            onclick={() => { activeModule = "workspace"; }}
+          >Workspace</button>
+        </div>
         {#if activeModule === "cycle"}
           <span class="nav-divider" aria-hidden="true"></span>
-          <button class:active={activeTab === "home"} onclick={() => navigate("home")}>Home</button>
-          <button class:active={activeTab === "calendar"} onclick={() => navigate("calendar")}>Calendar</button>
-          <button class:active={activeTab === "checkin"} onclick={() => navigate("checkin")}>Check-in</button>
-          <button class:active={activeTab === "insights"} onclick={() => navigate("insights")}>Insights</button>
+          <div class="module-pages" role="group" aria-label="Cycle views">
+            <button class:active={activeTab === "home"} aria-current={activeTab === "home" ? "page" : undefined} onclick={() => navigate("home")}>Home</button>
+            <button class:active={activeTab === "calendar"} aria-current={activeTab === "calendar" ? "page" : undefined} onclick={() => navigate("calendar")}>Calendar</button>
+            <button class:active={activeTab === "checkin"} aria-current={activeTab === "checkin" ? "page" : undefined} onclick={() => navigate("checkin")}>Check-in</button>
+            <button class:active={activeTab === "insights"} aria-current={activeTab === "insights" ? "page" : undefined} onclick={() => navigate("insights")}>Insights</button>
+          </div>
         {/if}
       </nav>
 
       <button
         class="module-toggle"
         type="button"
+        aria-label={activeModule === "cycle" ? "Switch to Workspace module" : "Switch to Cycle module"}
+        aria-pressed={activeModule === "workspace"}
         onclick={() => { activeModule = activeModule === "cycle" ? "workspace" : "cycle"; }}
       >
         {activeModule === "cycle" ? "Workspace" : "Cycle"}
