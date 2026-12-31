@@ -17,7 +17,8 @@ use miora::engine::{
 use miora::storage::{
     repository::{DailyCheckinBackupRecord, PeriodBackupRecord, PeriodBleedingRecord, Repository},
     workspace::{
-        WorkspaceAutomationRecord, WorkspaceCommentRecord, WorkspaceNotificationRecord,
+        WorkspaceAutomationRecord, WorkspaceCommentRecord, WorkspaceDatabaseRecord,
+        WorkspaceDatabaseRowRecord, WorkspaceDatabaseViewRecord, WorkspaceNotificationRecord,
         WorkspacePageRecord, WorkspacePageRevisionRecord, WorkspaceReminderRecord,
         WorkspaceRepository,
     },
@@ -115,6 +116,83 @@ struct WorkspacePageDto {
 }
 
 
+
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceDatabaseDto {
+    id: i64,
+    title: String,
+    description: String,
+    schema_json: String,
+    is_archived: bool,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<WorkspaceDatabaseRecord> for WorkspaceDatabaseDto {
+    fn from(record: WorkspaceDatabaseRecord) -> Self {
+        Self {
+            id: record.id,
+            title: record.title,
+            description: record.description,
+            schema_json: record.schema_json,
+            is_archived: record.is_archived,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceDatabaseRowDto {
+    id: i64,
+    database_id: i64,
+    values_json: String,
+    position: f64,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<WorkspaceDatabaseRowRecord> for WorkspaceDatabaseRowDto {
+    fn from(record: WorkspaceDatabaseRowRecord) -> Self {
+        Self {
+            id: record.id,
+            database_id: record.database_id,
+            values_json: record.values_json,
+            position: record.position,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceDatabaseViewDto {
+    id: i64,
+    database_id: i64,
+    name: String,
+    view_type: String,
+    config_json: String,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<WorkspaceDatabaseViewRecord> for WorkspaceDatabaseViewDto {
+    fn from(record: WorkspaceDatabaseViewRecord) -> Self {
+        Self {
+            id: record.id,
+            database_id: record.database_id,
+            name: record.name,
+            view_type: record.view_type,
+            config_json: record.config_json,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+        }
+    }
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1045,6 +1123,151 @@ fn workspace_search_pages(
 
 
 
+
+#[tauri::command]
+fn workspace_list_databases(
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceDatabaseDto>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.list_databases()
+        .map(|items| items.into_iter().map(WorkspaceDatabaseDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_database(
+    title: String,
+    description: String,
+    schema_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.create_database(&title, &description, &schema_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_save_database(
+    id: i64,
+    title: String,
+    description: String,
+    schema_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.save_database(id, &title, &description, &schema_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_archive_database(
+    id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.archive_database(id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_database_rows(
+    database_id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceDatabaseRowDto>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.list_database_rows(database_id)
+        .map(|items| items.into_iter().map(WorkspaceDatabaseRowDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_database_row(
+    database_id: i64,
+    values_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.create_database_row(database_id, &values_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_save_database_row(
+    id: i64,
+    values_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.save_database_row(id, &values_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_database_row(
+    id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.delete_database_row(id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_database_views(
+    database_id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceDatabaseViewDto>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.list_database_views(database_id)
+        .map(|items| items.into_iter().map(WorkspaceDatabaseViewDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_database_view(
+    database_id: i64,
+    name: String,
+    view_type: String,
+    config_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.create_database_view(database_id, &name, &view_type, &config_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_save_database_view(
+    id: i64,
+    name: String,
+    view_type: String,
+    config_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.save_database_view(id, &name, &view_type, &config_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_database_view(
+    id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.delete_database_view(id).map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 fn workspace_list_page_revisions(
     page_id: i64,
@@ -1355,6 +1578,18 @@ pub fn run() {
             workspace_archive_page,
             workspace_delete_page,
             workspace_search_pages,
+            workspace_list_databases,
+            workspace_create_database,
+            workspace_save_database,
+            workspace_archive_database,
+            workspace_list_database_rows,
+            workspace_create_database_row,
+            workspace_save_database_row,
+            workspace_delete_database_row,
+            workspace_list_database_views,
+            workspace_create_database_view,
+            workspace_save_database_view,
+            workspace_delete_database_view,
             workspace_list_page_revisions,
             workspace_restore_page_revision,
             workspace_list_comments,
