@@ -37,12 +37,18 @@
   let tagsText = "";
   let aliasesText = "";
   let importInput: HTMLInputElement | undefined;
+  let searchTimeout: number | undefined;
+  let searchSequence = 0;
 
   $: visiblePages = pages;
   $: searchLabel = search.trim() ? "Search results" : "Your pages";
 
   onMount(() => {
     void refresh();
+    return () => {
+      if (searchTimeout !== undefined) window.clearTimeout(searchTimeout);
+      searchSequence += 1;
+    };
   });
 
   function documentToText(value: string): string {
@@ -158,16 +164,35 @@
   }
 
 
+  function queueSearch() {
+    if (searchTimeout !== undefined) window.clearTimeout(searchTimeout);
+    searchTimeout = window.setTimeout(() => {
+      searchTimeout = undefined;
+      void refresh();
+    }, 180);
+  }
+
   async function refresh() {
+    if (searchTimeout !== undefined) {
+      window.clearTimeout(searchTimeout);
+      searchTimeout = undefined;
+    }
+
+    const requestId = ++searchSequence;
+    const query = search.trim();
     error = "";
+
     try {
-      pages = search.trim() ? await searchWorkspacePages(search) : await listWorkspacePages();
+      const results = query ? await searchWorkspacePages(query) : await listWorkspacePages();
+      if (requestId !== searchSequence) return;
+      pages = results;
       if (selectedId !== null && !pages.some(page => page.id === selectedId)) {
         selectedId = null;
         title = "";
         bodyText = "";
       }
     } catch (cause) {
+      if (requestId !== searchSequence) return;
       error = cause instanceof Error ? cause.message : String(cause);
     }
   }
@@ -347,7 +372,7 @@
     {#if activeSection === "pages"}
       <label class="workspace-search">
         <Search size={17} />
-        <input bind:value={search} oninput={refresh} placeholder="Search your pages" aria-label="Search pages" />
+        <input bind:value={search} oninput={queueSearch} placeholder="Search your pages" aria-label="Search pages" />
       </label>
 
       <div class="workspace-page-list">
