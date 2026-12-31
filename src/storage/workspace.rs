@@ -213,12 +213,7 @@ impl WorkspaceRepository {
         let rows = statement.query_map(params![query], Self::map_page)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
-
-
-
-
-
-
+}
 
 #[derive(Debug, Clone)]
 pub struct WorkspaceFormRecord {
