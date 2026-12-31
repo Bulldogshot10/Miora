@@ -32,8 +32,10 @@
     type WorkspaceReminder,
   } from "$lib/workspace-tools-api";
   import {
+    automationNotificationId,
     cancelWorkspaceNotification,
     ensureNotificationPermission,
+    reminderNotificationId,
     resyncWorkspaceSchedules,
     scheduleWorkspaceNotification,
     showWorkspaceNotification,
@@ -196,7 +198,7 @@
 
   async function finishReminder(reminder: WorkspaceReminder) {
     try {
-      await cancelWorkspaceNotification(reminder.notificationId);
+      await cancelWorkspaceNotification(reminder.notificationId ?? reminderNotificationId(reminder.id));
       await completeWorkspaceReminder(reminder.id);
       reminders = reminders.filter(item => item.id !== reminder.id);
       message = "Reminder completed.";
@@ -221,9 +223,11 @@
     busy = true;
     error = "";
     message = "";
+    let createdId: number | null = null;
     try {
       const dueAt = toIso(automationDateTime);
-      const notificationTitle = automationTitle.trim() || automationName.trim();
+      const name = automationName.trim();
+      const notificationTitle = automationTitle.trim() || name;
       const notificationBody = automationBody.trim() || "Your scheduled Miora automation ran.";
       const triggerJson = JSON.stringify({
         kind: "schedule",
@@ -235,25 +239,36 @@
         title: notificationTitle,
         body: notificationBody,
       }]);
-      const id = await createWorkspaceAutomation({
-        name: automationName.trim(),
+      createdId = await createWorkspaceAutomation({
+        name,
         enabled: true,
         triggerJson,
         actionsJson,
       });
-      const notificationId = await scheduleWorkspaceNotification("automation", {
-        id,
-        title: notificationTitle,
-        body: notificationBody,
-        dueAt,
-        repeat: automationRepeat,
-      });
+
+      let notificationError = "";
+      let notificationId: number | null = null;
+      try {
+        notificationId = await scheduleWorkspaceNotification("automation", {
+          id: createdId,
+          title: notificationTitle,
+          body: notificationBody,
+          dueAt,
+          repeat: automationRepeat,
+        });
+      } catch (cause) {
+        notificationError = describeError(cause);
+      }
+
       if (notificationId !== null) {
-        await setWorkspaceAutomationNotification(id, notificationId, dueAt);
+        await setWorkspaceAutomationNotification(createdId, notificationId, dueAt);
         message = "Automation saved. Its notification is scheduled by Android.";
+      } else if (notificationError) {
+        error = "Automation saved, but its notification could not be scheduled: " + notificationError;
       } else {
         message = "Automation saved locally. Scheduled system notifications require Android.";
       }
+
       automationName = "";
       automationTitle = "";
       automationBody = "";
@@ -262,6 +277,13 @@
       automations = await listWorkspaceAutomations();
     } catch (cause) {
       error = describeError(cause);
+      if (createdId !== null) {
+        try {
+          automations = await listWorkspaceAutomations();
+        } catch (refreshCause) {
+          error += " (The automation list could not refresh: " + describeError(refreshCause) + ")";
+        }
+      }
     } finally {
       busy = false;
     }
@@ -271,7 +293,7 @@
     error = "";
     try {
       if (item.enabled) {
-        await cancelWorkspaceNotification(item.notificationId);
+        await cancelWorkspaceNotification(item.notificationId ?? automationNotificationId(item.id));
         await setWorkspaceAutomationEnabled(item.id, false);
         await setWorkspaceAutomationNotification(item.id, null, null);
       } else {
