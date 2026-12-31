@@ -14,8 +14,16 @@ use miora::engine::{
     statistics::mean,
     symptom_model::{probability_on_cycle_day, SymptomObservation},
 };
-use miora::storage::repository::{
-    DailyCheckinBackupRecord, PeriodBackupRecord, PeriodBleedingRecord, Repository,
+use miora::storage::{
+    repository::{DailyCheckinBackupRecord, PeriodBackupRecord, PeriodBleedingRecord, Repository},
+    workspace::{
+        WorkspaceAutomationRecord, WorkspaceCanvasEdgeRecord, WorkspaceCanvasNodeRecord,
+        WorkspaceCommentRecord, WorkspaceDatabaseRecord, WorkspaceDatabaseRowRecord,
+        WorkspaceDatabaseViewRecord, WorkspaceEventRecord, WorkspaceFormRecord,
+        WorkspaceFormSubmissionRecord, WorkspaceNotificationRecord, WorkspacePageRecord,
+        WorkspacePageRevisionRecord, WorkspaceReminderRecord, WorkspaceRepository,
+        WorkspaceTemplateRecord,
+    },
 };
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
@@ -27,6 +35,7 @@ static DATABASE_KEY: OnceLock<Zeroizing<Vec<u8>>> = OnceLock::new();
 
 struct BackendState {
     repository: Mutex<Repository>,
+    workspace_repository: Mutex<WorkspaceRepository>,
 }
 
 #[derive(Debug, Serialize)]
@@ -90,6 +99,402 @@ struct DashboardSnapshot {
     phase: Option<CyclePhaseSnapshot>,
     symptom_patterns: Vec<SymptomPatternSnapshot>,
     bleeding_prompt: Option<BleedingPrompt>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspacePageDto {
+    id: i64,
+    title: String,
+    icon: String,
+    parent_id: Option<i64>,
+    body_json: String,
+    properties_json: String,
+    is_favorite: bool,
+    is_archived: bool,
+    created_at: String,
+    updated_at: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceFormDto {
+    id: i64,
+    title: String,
+    description: String,
+    schema_json: String,
+    is_enabled: bool,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<WorkspaceFormRecord> for WorkspaceFormDto {
+    fn from(record: WorkspaceFormRecord) -> Self {
+        Self {
+            id: record.id,
+            title: record.title,
+            description: record.description,
+            schema_json: record.schema_json,
+            is_enabled: record.is_enabled,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceFormSubmissionDto {
+    id: i64,
+    form_id: i64,
+    values_json: String,
+    created_at: String,
+}
+
+impl From<WorkspaceFormSubmissionRecord> for WorkspaceFormSubmissionDto {
+    fn from(record: WorkspaceFormSubmissionRecord) -> Self {
+        Self {
+            id: record.id,
+            form_id: record.form_id,
+            values_json: record.values_json,
+            created_at: record.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceTemplateDto {
+    id: i64,
+    name: String,
+    description: String,
+    template_json: String,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<WorkspaceTemplateRecord> for WorkspaceTemplateDto {
+    fn from(record: WorkspaceTemplateRecord) -> Self {
+        Self {
+            id: record.id,
+            name: record.name,
+            description: record.description,
+            template_json: record.template_json,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceEventDto {
+    id: i64,
+    title: String,
+    description: String,
+    starts_at: String,
+    ends_at: Option<String>,
+    color: String,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<WorkspaceEventRecord> for WorkspaceEventDto {
+    fn from(record: WorkspaceEventRecord) -> Self {
+        Self {
+            id: record.id,
+            title: record.title,
+            description: record.description,
+            starts_at: record.starts_at,
+            ends_at: record.ends_at,
+            color: record.color,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceCanvasNodeDto {
+    id: i64,
+    page_id: Option<i64>,
+    title: String,
+    body: String,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    color: String,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<WorkspaceCanvasNodeRecord> for WorkspaceCanvasNodeDto {
+    fn from(record: WorkspaceCanvasNodeRecord) -> Self {
+        Self {
+            id: record.id,
+            page_id: record.page_id,
+            title: record.title,
+            body: record.body,
+            x: record.x,
+            y: record.y,
+            width: record.width,
+            height: record.height,
+            color: record.color,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceCanvasEdgeDto {
+    id: i64,
+    from_node_id: i64,
+    to_node_id: i64,
+    label: String,
+    created_at: String,
+}
+
+impl From<WorkspaceCanvasEdgeRecord> for WorkspaceCanvasEdgeDto {
+    fn from(record: WorkspaceCanvasEdgeRecord) -> Self {
+        Self {
+            id: record.id,
+            from_node_id: record.from_node_id,
+            to_node_id: record.to_node_id,
+            label: record.label,
+            created_at: record.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceDatabaseDto {
+    id: i64,
+    title: String,
+    description: String,
+    schema_json: String,
+    is_archived: bool,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<WorkspaceDatabaseRecord> for WorkspaceDatabaseDto {
+    fn from(record: WorkspaceDatabaseRecord) -> Self {
+        Self {
+            id: record.id,
+            title: record.title,
+            description: record.description,
+            schema_json: record.schema_json,
+            is_archived: record.is_archived,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceDatabaseRowDto {
+    id: i64,
+    database_id: i64,
+    values_json: String,
+    position: f64,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<WorkspaceDatabaseRowRecord> for WorkspaceDatabaseRowDto {
+    fn from(record: WorkspaceDatabaseRowRecord) -> Self {
+        Self {
+            id: record.id,
+            database_id: record.database_id,
+            values_json: record.values_json,
+            position: record.position,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceDatabaseViewDto {
+    id: i64,
+    database_id: i64,
+    name: String,
+    view_type: String,
+    config_json: String,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<WorkspaceDatabaseViewRecord> for WorkspaceDatabaseViewDto {
+    fn from(record: WorkspaceDatabaseViewRecord) -> Self {
+        Self {
+            id: record.id,
+            database_id: record.database_id,
+            name: record.name,
+            view_type: record.view_type,
+            config_json: record.config_json,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspacePageRevisionDto {
+    id: i64,
+    page_id: i64,
+    title: String,
+    body_json: String,
+    properties_json: String,
+    created_at: String,
+}
+
+impl From<WorkspacePageRevisionRecord> for WorkspacePageRevisionDto {
+    fn from(record: WorkspacePageRevisionRecord) -> Self {
+        Self {
+            id: record.id,
+            page_id: record.page_id,
+            title: record.title,
+            body_json: record.body_json,
+            properties_json: record.properties_json,
+            created_at: record.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceCommentDto {
+    id: i64,
+    page_id: i64,
+    parent_id: Option<i64>,
+    author_label: String,
+    body: String,
+    is_resolved: bool,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<WorkspaceCommentRecord> for WorkspaceCommentDto {
+    fn from(record: WorkspaceCommentRecord) -> Self {
+        Self {
+            id: record.id,
+            page_id: record.page_id,
+            parent_id: record.parent_id,
+            author_label: record.author_label,
+            body: record.body,
+            is_resolved: record.is_resolved,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceReminderDto {
+    id: i64,
+    title: String,
+    body: String,
+    due_at: String,
+    completed_at: Option<String>,
+    repeat_rule_json: String,
+    notification_id: Option<i64>,
+    created_at: String,
+}
+
+impl From<WorkspaceReminderRecord> for WorkspaceReminderDto {
+    fn from(record: WorkspaceReminderRecord) -> Self {
+        Self {
+            id: record.id,
+            title: record.title,
+            body: record.body,
+            due_at: record.due_at,
+            completed_at: record.completed_at,
+            repeat_rule_json: record.repeat_rule_json,
+            notification_id: record.notification_id,
+            created_at: record.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceAutomationDto {
+    id: i64,
+    name: String,
+    enabled: bool,
+    trigger_json: String,
+    actions_json: String,
+    notification_id: Option<i64>,
+    last_run_at: Option<String>,
+    next_run_at: Option<String>,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<WorkspaceAutomationRecord> for WorkspaceAutomationDto {
+    fn from(record: WorkspaceAutomationRecord) -> Self {
+        Self {
+            id: record.id,
+            name: record.name,
+            enabled: record.enabled,
+            trigger_json: record.trigger_json,
+            actions_json: record.actions_json,
+            notification_id: record.notification_id,
+            last_run_at: record.last_run_at,
+            next_run_at: record.next_run_at,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceNotificationDto {
+    id: i64,
+    title: String,
+    body: String,
+    is_read: bool,
+    created_at: String,
+}
+
+impl From<WorkspaceNotificationRecord> for WorkspaceNotificationDto {
+    fn from(record: WorkspaceNotificationRecord) -> Self {
+        Self {
+            id: record.id,
+            title: record.title,
+            body: record.body,
+            is_read: record.is_read,
+            created_at: record.created_at,
+        }
+    }
+}
+
+impl From<WorkspacePageRecord> for WorkspacePageDto {
+    fn from(page: WorkspacePageRecord) -> Self {
+        Self {
+            id: page.id,
+            title: page.title,
+            icon: page.icon,
+            parent_id: page.parent_id,
+            body_json: page.body_json,
+            properties_json: page.properties_json,
+            is_favorite: page.is_favorite,
+            is_archived: page.is_archived,
+            created_at: page.created_at,
+            updated_at: page.updated_at,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -758,6 +1163,931 @@ fn save_daily_checkin(
     dashboard_snapshot(&repository)
 }
 
+#[tauri::command]
+fn workspace_list_pages(backend: State<'_, BackendState>) -> Result<Vec<WorkspacePageDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .list_pages()
+        .map(|pages| pages.into_iter().map(WorkspacePageDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_get_page(
+    id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<Option<WorkspacePageDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .get_page(id)
+        .map(|page| page.map(WorkspacePageDto::from))
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_page(
+    title: String,
+    parent_id: Option<i64>,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .create_page(&title, parent_id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_save_page(
+    id: i64,
+    title: String,
+    icon: String,
+    body_json: String,
+    properties_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .save_page(id, &title, &icon, &body_json, &properties_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_set_favorite(
+    id: i64,
+    favorite: bool,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .set_favorite(id, favorite)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_archive_page(id: i64, backend: State<'_, BackendState>) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .archive_page(id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_page(id: i64, backend: State<'_, BackendState>) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .delete_page(id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_search_pages(
+    query: String,
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspacePageDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .search_pages(&query)
+        .map(|pages| pages.into_iter().map(WorkspacePageDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_forms(backend: State<'_, BackendState>) -> Result<Vec<WorkspaceFormDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .list_forms()
+        .map(|items| items.into_iter().map(WorkspaceFormDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_form(
+    title: String,
+    description: String,
+    schema_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .create_form(&title, &description, &schema_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_set_form_enabled(
+    id: i64,
+    enabled: bool,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .set_form_enabled(id, enabled)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_form(id: i64, backend: State<'_, BackendState>) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .delete_form(id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_submit_form(
+    form_id: i64,
+    values_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .submit_form(form_id, &values_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_form_submissions(
+    form_id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceFormSubmissionDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .list_form_submissions(form_id)
+        .map(|items| {
+            items
+                .into_iter()
+                .map(WorkspaceFormSubmissionDto::from)
+                .collect()
+        })
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_templates(
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceTemplateDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .list_templates()
+        .map(|items| items.into_iter().map(WorkspaceTemplateDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_template(
+    name: String,
+    description: String,
+    template_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .create_template(&name, &description, &template_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_template(id: i64, backend: State<'_, BackendState>) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .delete_template(id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_events(
+    from: Option<String>,
+    to: Option<String>,
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceEventDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .list_events(from.as_deref(), to.as_deref())
+        .map(|items| items.into_iter().map(WorkspaceEventDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_event(
+    title: String,
+    description: String,
+    starts_at: String,
+    ends_at: Option<String>,
+    color: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .create_event(&title, &description, &starts_at, ends_at.as_deref(), &color)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_save_event(
+    id: i64,
+    title: String,
+    description: String,
+    starts_at: String,
+    ends_at: Option<String>,
+    color: String,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .save_event(
+            id,
+            &title,
+            &description,
+            &starts_at,
+            ends_at.as_deref(),
+            &color,
+        )
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_event(id: i64, backend: State<'_, BackendState>) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .delete_event(id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_canvas_nodes(
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceCanvasNodeDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .list_canvas_nodes()
+        .map(|items| {
+            items
+                .into_iter()
+                .map(WorkspaceCanvasNodeDto::from)
+                .collect()
+        })
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_canvas_node(
+    page_id: Option<i64>,
+    title: String,
+    body: String,
+    x: f64,
+    y: f64,
+    color: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .create_canvas_node(page_id, &title, &body, x, y, &color)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_save_canvas_node(
+    id: i64,
+    title: String,
+    body: String,
+    x: f64,
+    y: f64,
+    color: String,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .save_canvas_node(id, &title, &body, x, y, &color)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_canvas_node(id: i64, backend: State<'_, BackendState>) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .delete_canvas_node(id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_canvas_edges(
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceCanvasEdgeDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .list_canvas_edges()
+        .map(|items| {
+            items
+                .into_iter()
+                .map(WorkspaceCanvasEdgeDto::from)
+                .collect()
+        })
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_canvas_edge(
+    from_node_id: i64,
+    to_node_id: i64,
+    label: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .create_canvas_edge(from_node_id, to_node_id, &label)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_canvas_edge(id: i64, backend: State<'_, BackendState>) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .delete_canvas_edge(id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_databases(
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceDatabaseDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .list_databases()
+        .map(|items| items.into_iter().map(WorkspaceDatabaseDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_database(
+    title: String,
+    description: String,
+    schema_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .create_database(&title, &description, &schema_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_save_database(
+    id: i64,
+    title: String,
+    description: String,
+    schema_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .save_database(id, &title, &description, &schema_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_archive_database(id: i64, backend: State<'_, BackendState>) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .archive_database(id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_database_rows(
+    database_id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceDatabaseRowDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .list_database_rows(database_id)
+        .map(|items| {
+            items
+                .into_iter()
+                .map(WorkspaceDatabaseRowDto::from)
+                .collect()
+        })
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_database_row(
+    database_id: i64,
+    values_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .create_database_row(database_id, &values_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_save_database_row(
+    id: i64,
+    values_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .save_database_row(id, &values_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_database_row(id: i64, backend: State<'_, BackendState>) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .delete_database_row(id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_database_views(
+    database_id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceDatabaseViewDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .list_database_views(database_id)
+        .map(|items| {
+            items
+                .into_iter()
+                .map(WorkspaceDatabaseViewDto::from)
+                .collect()
+        })
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_database_view(
+    database_id: i64,
+    name: String,
+    view_type: String,
+    config_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .create_database_view(database_id, &name, &view_type, &config_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_save_database_view(
+    id: i64,
+    name: String,
+    view_type: String,
+    config_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .save_database_view(id, &name, &view_type, &config_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_database_view(id: i64, backend: State<'_, BackendState>) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .delete_database_view(id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_page_revisions(
+    page_id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspacePageRevisionDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .list_page_revisions(page_id)
+        .map(|items| {
+            items
+                .into_iter()
+                .map(WorkspacePageRevisionDto::from)
+                .collect()
+        })
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_restore_page_revision(
+    page_id: i64,
+    revision_id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .restore_page_revision(page_id, revision_id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_comments(
+    page_id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceCommentDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .list_comments(page_id)
+        .map(|items| items.into_iter().map(WorkspaceCommentDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_comment(
+    page_id: i64,
+    parent_id: Option<i64>,
+    author_label: String,
+    body: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .create_comment(page_id, parent_id, &author_label, &body)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_set_comment_resolved(
+    id: i64,
+    resolved: bool,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .set_comment_resolved(id, resolved)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_comment(id: i64, backend: State<'_, BackendState>) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .delete_comment(id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_reminders(
+    include_completed: bool,
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceReminderDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .list_reminders(include_completed)
+        .map(|items| items.into_iter().map(WorkspaceReminderDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_reminder(
+    title: String,
+    body: String,
+    due_at: String,
+    repeat_rule_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .create_reminder(&title, &body, &due_at, &repeat_rule_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_set_reminder_notification_id(
+    id: i64,
+    notification_id: Option<i64>,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .set_reminder_notification_id(id, notification_id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_complete_reminder(
+    id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<Option<i64>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .complete_reminder(id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_reminder(
+    id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<Option<i64>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .delete_reminder(id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_automations(
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceAutomationDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .list_automations()
+        .map(|items| {
+            items
+                .into_iter()
+                .map(WorkspaceAutomationDto::from)
+                .collect()
+        })
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_automation(
+    name: String,
+    enabled: bool,
+    trigger_json: String,
+    actions_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .create_automation(&name, enabled, &trigger_json, &actions_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_set_automation_enabled(
+    id: i64,
+    enabled: bool,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .set_automation_enabled(id, enabled)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_set_automation_notification(
+    id: i64,
+    notification_id: Option<i64>,
+    next_run_at: Option<String>,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .set_automation_notification_id(id, notification_id, next_run_at.as_deref())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_record_automation_run(
+    id: i64,
+    status: String,
+    result_json: String,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .record_automation_run(id, &status, &result_json)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_automation(
+    id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<Option<i64>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .delete_automation(id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_list_notifications(
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceNotificationDto>, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .list_notifications()
+        .map(|items| {
+            items
+                .into_iter()
+                .map(WorkspaceNotificationDto::from)
+                .collect()
+        })
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_add_notification(
+    title: String,
+    body: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .add_notification(&title, &body)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_mark_notification_read(
+    id: i64,
+    is_read: bool,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend
+        .workspace_repository
+        .lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository
+        .mark_notification_read(id, is_read)
+        .map_err(|error| error.to_string())
+}
+
 #[cfg(not(target_os = "android"))]
 fn initialize_desktop_database_key() -> Result<(), String> {
     if DATABASE_KEY.get().is_some() {
@@ -791,6 +2121,7 @@ fn initialize_desktop_database_key() -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             #[cfg(not(target_os = "android"))]
             initialize_desktop_database_key().map_err(std::io::Error::other)?;
@@ -801,12 +2132,16 @@ pub fn run() {
             let database_key = DATABASE_KEY.get().ok_or_else(|| {
                 std::io::Error::other("Android Keystore database key is not initialized")
             })?;
-            let repository =
-                Repository::open(&app_data_dir.join("miora.sqlite3"), database_key.as_slice())
+            let database_path = app_data_dir.join("miora.sqlite3");
+            let repository = Repository::open(&database_path, database_key.as_slice())
+                .map_err(|error| std::io::Error::other(error.to_string()))?;
+            let workspace_repository =
+                WorkspaceRepository::open(&database_path, database_key.as_slice())
                     .map_err(|error| std::io::Error::other(error.to_string()))?;
 
             app.manage(BackendState {
                 repository: Mutex::new(repository),
+                workspace_repository: Mutex::new(workspace_repository),
             });
 
             Ok(())
@@ -818,7 +2153,67 @@ pub fn run() {
             get_daily_checkin,
             save_daily_checkin,
             export_backup,
-            restore_backup
+            restore_backup,
+            workspace_list_pages,
+            workspace_get_page,
+            workspace_create_page,
+            workspace_save_page,
+            workspace_set_favorite,
+            workspace_archive_page,
+            workspace_delete_page,
+            workspace_search_pages,
+            workspace_list_forms,
+            workspace_create_form,
+            workspace_set_form_enabled,
+            workspace_delete_form,
+            workspace_submit_form,
+            workspace_list_form_submissions,
+            workspace_list_templates,
+            workspace_create_template,
+            workspace_delete_template,
+            workspace_list_events,
+            workspace_create_event,
+            workspace_save_event,
+            workspace_delete_event,
+            workspace_list_canvas_nodes,
+            workspace_create_canvas_node,
+            workspace_save_canvas_node,
+            workspace_delete_canvas_node,
+            workspace_list_canvas_edges,
+            workspace_create_canvas_edge,
+            workspace_delete_canvas_edge,
+            workspace_list_databases,
+            workspace_create_database,
+            workspace_save_database,
+            workspace_archive_database,
+            workspace_list_database_rows,
+            workspace_create_database_row,
+            workspace_save_database_row,
+            workspace_delete_database_row,
+            workspace_list_database_views,
+            workspace_create_database_view,
+            workspace_save_database_view,
+            workspace_delete_database_view,
+            workspace_list_page_revisions,
+            workspace_restore_page_revision,
+            workspace_list_comments,
+            workspace_create_comment,
+            workspace_set_comment_resolved,
+            workspace_delete_comment,
+            workspace_list_reminders,
+            workspace_create_reminder,
+            workspace_set_reminder_notification_id,
+            workspace_complete_reminder,
+            workspace_delete_reminder,
+            workspace_list_automations,
+            workspace_create_automation,
+            workspace_set_automation_enabled,
+            workspace_set_automation_notification,
+            workspace_record_automation_run,
+            workspace_delete_automation,
+            workspace_list_notifications,
+            workspace_add_notification,
+            workspace_mark_notification_read
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Miora");

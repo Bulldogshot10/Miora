@@ -452,13 +452,16 @@ jobs:
           done
 
           tauri_android_dir="$(node "$GITHUB_WORKSPACE/web/scripts/tauri-android-project-dir.mjs")"
+          notification_android_dir="$(node "$GITHUB_WORKSPACE/web/scripts/tauri-android-project-dir.mjs" tauri-plugin-notification)"
           python3 "$GITHUB_WORKSPACE/.github/scripts/record-androidapis-lock.py" \
             "app/gradle.lockfile" \
-            "$tauri_android_dir/gradle.lockfile"
+            "$tauri_android_dir/gradle.lockfile" \
+            "$notification_android_dir/gradle.lockfile"
           test -s "$tauri_android_dir/gradle.lockfile"
+          test -s "$notification_android_dir/gradle.lockfile"
 
           regular_lock_count="$(find . -type f -name 'gradle.lockfile' | wc -l | tr -d ' ')"
-          regular_lock_count=$((regular_lock_count + 1))
+          regular_lock_count=$((regular_lock_count + 2))
           buildscript_lock_count="$(find . -type f -name 'buildscript-gradle.lockfile' | wc -l | tr -d ' ')"
           verification_count="$(find . -type f -name 'verification-metadata.xml' | wc -l | tr -d ' ')"
           echo "Generated project lockfiles: $regular_lock_count"
@@ -502,6 +505,8 @@ jobs:
           )
           mkdir -p "$RUNNER_TEMP/miora-gradle-lockfiles/external/tauri-android"
           cp "$tauri_android_dir/gradle.lockfile" "$RUNNER_TEMP/miora-gradle-lockfiles/external/tauri-android/gradle.lockfile"
+          mkdir -p "$RUNNER_TEMP/miora-gradle-lockfiles/external/tauri-plugin-notification"
+          cp "$notification_android_dir/gradle.lockfile" "$RUNNER_TEMP/miora-gradle-lockfiles/external/tauri-plugin-notification/gradle.lockfile"
 
       - name: Upload bootstrapped Gradle lockfiles
         if: ${{ hashFiles('web/android-gradle-locks/**') == '' }}
@@ -591,14 +596,21 @@ jobs:
               tauri_android_dir="$(node web/scripts/tauri-android-project-dir.mjs)"
               cmp web/android-gradle-locks/external/tauri-android/gradle.lockfile "$tauri_android_dir/gradle.lockfile"
             fi
+            if [ -f web/android-gradle-locks/external/tauri-plugin-notification/gradle.lockfile ]; then
+              notification_android_dir="$(node web/scripts/tauri-android-project-dir.mjs tauri-plugin-notification)"
+              cmp web/android-gradle-locks/external/tauri-plugin-notification/gradle.lockfile "$notification_android_dir/gradle.lockfile"
+            fi
           fi
 
           if [ -d "$RUNNER_TEMP/miora-gradle-lockfiles" ]; then
             tauri_android_dir="$(node web/scripts/tauri-android-project-dir.mjs)"
+            notification_android_dir="$(node web/scripts/tauri-android-project-dir.mjs" tauri-plugin-notification)"
             while IFS= read -r -d '' file; do
               relative_path="${file#"$RUNNER_TEMP/miora-gradle-lockfiles/"}"
               if [ "$relative_path" = "external/tauri-android/gradle.lockfile" ]; then
                 destination="$tauri_android_dir/gradle.lockfile"
+              elif [ "$relative_path" = "external/tauri-plugin-notification/gradle.lockfile" ]; then
+                destination="$notification_android_dir/gradle.lockfile"
               else
                 destination="web/src-tauri/gen/android/$relative_path"
               fi

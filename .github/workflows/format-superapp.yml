@@ -1,0 +1,44 @@
+name: Format Superapp Rust sources
+
+on:
+  push:
+    branches:
+      - feat/superapp-pairspace-integration
+    paths:
+      - .github/workflows/format-superapp.yml
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - name: Install Rust formatter
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: "1.100.0"
+          components: rustfmt
+
+      - name: Format Rust sources
+        run: |
+          cargo fmt --all
+          cargo fmt --manifest-path web/src-tauri/Cargo.toml --all
+          git diff --check
+
+      - name: Commit formatting changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src web/src-tauri/src
+          if git diff --cached --quiet; then
+            echo "No Rust formatting changes."
+            exit 0
+          fi
+          git commit -m "style(workspace): apply rustfmt"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
