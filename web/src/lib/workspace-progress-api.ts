@@ -145,12 +145,15 @@ export async function getWorkspaceProgress(range: WorkspaceProgressRange = "all"
   const allAchievements = read<WorkspaceAchievement>(ACHIEVEMENTS_KEY);
   const achievements = allAchievements.filter(item => Date.parse(item.achievedAt + "T00:00:00") >= start)
     .sort((a, b) => b.achievedAt.localeCompare(a.achievedAt));
-  const sessions = new Set(allEvents.filter(item => item.entityType === "page" && item.eventType === "page.updated")
+  const rangeEvents = allEvents.filter(item => item.entityType === "page" && Date.parse(item.createdAt) >= start);
+  const sessions = new Set(rangeEvents.filter(item => item.eventType === "page.updated")
     .map(item => item.resourceId + ":" + item.createdAt.slice(0, 10)));
-  const writingDays = new Set(allEvents.filter(item => item.entityType === "page" && item.eventType === "page.updated")
+  const writingDays = new Set(rangeEvents.filter(item => item.eventType === "page.updated")
     .map(item => item.createdAt.slice(0, 10)));
-  const reflections: WorkspaceNoteReflection[] = read<WorkspaceNoteReflection>(REFLECTIONS_KEY);
-  const revisions = read<{id:number;pageId:number}>(REVISIONS_KEY);
+  const reflections: WorkspaceNoteReflection[] = read<WorkspaceNoteReflection>(REFLECTIONS_KEY)
+    .filter(item => Date.parse(item.createdAt) >= start);
+  const revisions = read<{id:number;pageId:number;createdAt?:string}>(REVISIONS_KEY)
+    .filter(item => !item.createdAt || Date.parse(item.createdAt) >= start);
   return {
     events,
     achievements,
@@ -160,7 +163,7 @@ export async function getWorkspaceProgress(range: WorkspaceProgressRange = "all"
       writingDays: writingDays.size,
       reflections: reflections.length,
       revisions: revisions.length,
-      achievements: allAchievements.length,
+      achievements: achievements.length,
     },
   };
 }

@@ -1616,17 +1616,35 @@ impl WorkspaceRepository {
         let stats = WorkspaceProgressStatsRecord {
             notes: connection.query_row("SELECT COUNT(*) FROM workspace_pages WHERE is_archived = 0", [], |row| row.get(0))?,
             writing_sessions: connection.query_row(
-                "SELECT COUNT(*) FROM (SELECT entity_id, date(created_at) FROM workspace_activity
-                 WHERE entity_type = 'page' AND event_type = 'page.updated' GROUP BY entity_id, date(created_at))",
-                [], |row| row.get(0),
+                "SELECT COUNT(*) FROM (
+                    SELECT entity_id, date(created_at) FROM workspace_activity
+                    WHERE entity_type = 'page' AND event_type = 'page.updated'
+                      AND (?1 = 0 OR date(created_at) >= date('now', '-' || ?1 || ' days'))
+                    GROUP BY entity_id, date(created_at)
+                 )",
+                params![range_days], |row| row.get(0),
             )?,
             writing_days: connection.query_row(
                 "SELECT COUNT(DISTINCT date(created_at)) FROM workspace_activity
-                 WHERE entity_type = 'page' AND event_type = 'page.updated'", [], |row| row.get(0),
+                 WHERE entity_type = 'page' AND event_type = 'page.updated'
+                   AND (?1 = 0 OR date(created_at) >= date('now', '-' || ?1 || ' days'))",
+                params![range_days], |row| row.get(0),
             )?,
-            reflections: connection.query_row("SELECT COUNT(*) FROM workspace_note_reflections", [], |row| row.get(0))?,
-            revisions: connection.query_row("SELECT COUNT(*) FROM workspace_page_revisions", [], |row| row.get(0))?,
-            achievements: connection.query_row("SELECT COUNT(*) FROM workspace_achievements", [], |row| row.get(0))?,
+            reflections: connection.query_row(
+                "SELECT COUNT(*) FROM workspace_note_reflections
+                 WHERE (?1 = 0 OR date(created_at) >= date('now', '-' || ?1 || ' days'))",
+                params![range_days], |row| row.get(0),
+            )?,
+            revisions: connection.query_row(
+                "SELECT COUNT(*) FROM workspace_page_revisions
+                 WHERE (?1 = 0 OR date(created_at) >= date('now', '-' || ?1 || ' days'))",
+                params![range_days], |row| row.get(0),
+            )?,
+            achievements: connection.query_row(
+                "SELECT COUNT(*) FROM workspace_achievements
+                 WHERE (?1 = 0 OR date(achieved_at) >= date('now', '-' || ?1 || ' days'))",
+                params![range_days], |row| row.get(0),
+            )?,
         };
         let achievements = self.list_achievements(Some(range_days).filter(|days| *days > 0))?;
         Ok(WorkspaceProgressRecord { events, achievements, stats })
