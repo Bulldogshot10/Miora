@@ -2712,3 +2712,422 @@ a:focus-visible {
     font-size: 10px;
   }
 }
+
+
+/* Local database workspace */
+.workspace-database-shell {
+  display: flex;
+  min-width: 0;
+  min-height: 100%;
+  flex-direction: column;
+  gap: 16px;
+  padding: clamp(16px, 3vw, 30px);
+}
+
+.workspace-db-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.workspace-db-header h2 {
+  margin: 5px 0;
+  color: var(--foreground);
+  font-size: clamp(24px, 3vw, 32px);
+  letter-spacing: -.04em;
+}
+
+.workspace-db-header p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.workspace-db-create,
+.workspace-db-property-add,
+.workspace-db-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.workspace-db-create input,
+.workspace-db-property-add input,
+.workspace-db-property-add select,
+.workspace-db-property label input,
+.workspace-db-search input {
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-raised);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+  outline: 0;
+}
+
+.workspace-db-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.workspace-db-card {
+  display: flex;
+  min-height: 145px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 17px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--surface);
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+}
+
+.workspace-db-card:hover {
+  border-color: var(--primary);
+  background: var(--surface-soft);
+}
+
+.workspace-db-card > svg {
+  color: var(--primary);
+}
+
+.workspace-db-card strong {
+  font-size: 14px;
+}
+
+.workspace-db-card span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.workspace-db-card small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: auto;
+  color: var(--primary-strong);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.workspace-db-empty {
+  padding: 26px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.workspace-db-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.workspace-db-properties {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.workspace-db-properties > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.workspace-db-properties h3 {
+  margin: 0;
+  font-size: 12px;
+}
+
+.workspace-db-property {
+  display: grid;
+  grid-template-columns: minmax(140px, .8fr) minmax(120px, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.workspace-db-property-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.workspace-db-property-heading strong {
+  font-size: 11px;
+}
+
+.workspace-db-property-heading > span {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.workspace-db-property-heading button {
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+}
+
+.workspace-db-property label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.workspace-db-property label span {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.workspace-db-property label input {
+  width: 100%;
+}
+
+.workspace-db-property-add {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.workspace-db-property-add input {
+  flex: 1;
+}
+
+.workspace-db-warning {
+  margin: 0;
+  color: var(--danger);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.workspace-db-views {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.workspace-db-views button {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.workspace-db-views button.active {
+  border-bottom-color: var(--primary);
+  color: var(--primary-strong);
+}
+
+.workspace-db-search {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.workspace-db-search input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+}
+
+.workspace-db-table-wrap {
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.workspace-db-table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+
+.workspace-db-table th,
+.workspace-db-table td {
+  min-width: 115px;
+  padding: 8px 9px;
+  border-bottom: 1px solid var(--border);
+  color: var(--foreground);
+  font-size: 11px;
+  text-align: left;
+}
+
+.workspace-db-table th {
+  background: var(--surface-soft);
+  color: var(--muted-strong);
+  font-weight: 750;
+}
+
+.workspace-db-table td input:not([type="checkbox"]),
+.workspace-db-table td select {
+  width: 100%;
+  min-width: 82px;
+  height: 32px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  outline: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 11px;
+}
+
+.workspace-db-table td input:not([type="checkbox"]):focus,
+.workspace-db-table td select:focus {
+  border-color: var(--border-strong);
+  background: var(--surface-raised);
+}
+
+.workspace-db-table td output {
+  color: var(--primary-strong);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.workspace-db-table td input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+}
+
+.workspace-db-board {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 12px;
+}
+
+.workspace-db-board-column {
+  display: flex;
+  width: min(260px, 76vw);
+  min-height: 160px;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 9px;
+  padding: 11px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.workspace-db-board-column > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+}
+
+.workspace-db-board-column > header span {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.workspace-db-board-column article,
+.workspace-db-list article {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--muted-strong);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.workspace-db-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.workspace-db-list article strong {
+  color: var(--foreground);
+  font-size: 12px;
+}
+
+.workspace-db-add-row {
+  align-self: flex-start;
+}
+
+@media (max-width: 760px) {
+  .workspace-section-nav {
+    grid-template-columns: repeat(5, max-content);
+  }
+
+  .workspace-database-shell {
+    padding: 14px 12px 24px;
+  }
+
+  .workspace-db-header {
+    flex-direction: column;
+  }
+
+  .workspace-db-create {
+    width: 100%;
+  }
+
+  .workspace-db-create input {
+    flex: 1;
+  }
+
+  .workspace-db-property {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+  }
+
+  .workspace-db-property-add {
+    align-items: stretch;
+  }
+
+  .workspace-db-property-add input {
+    min-width: 100%;
+  }
+}
