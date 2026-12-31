@@ -19,8 +19,9 @@ use miora::storage::{
     workspace::{
         WorkspaceAutomationRecord, WorkspaceCanvasEdgeRecord, WorkspaceCanvasNodeRecord,
         WorkspaceCommentRecord, WorkspaceDatabaseRecord, WorkspaceDatabaseRowRecord,
-        WorkspaceDatabaseViewRecord, WorkspaceNotificationRecord, WorkspacePageRecord,
-        WorkspacePageRevisionRecord, WorkspaceReminderRecord, WorkspaceRepository,
+        WorkspaceDatabaseViewRecord, WorkspaceEventRecord, WorkspaceNotificationRecord,
+        WorkspacePageRecord, WorkspacePageRevisionRecord, WorkspaceReminderRecord,
+        WorkspaceRepository,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -118,6 +119,35 @@ struct WorkspacePageDto {
 
 
 
+
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceEventDto {
+    id: i64,
+    title: String,
+    description: String,
+    starts_at: String,
+    ends_at: Option<String>,
+    color: String,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<WorkspaceEventRecord> for WorkspaceEventDto {
+    fn from(record: WorkspaceEventRecord) -> Self {
+        Self {
+            id: record.id,
+            title: record.title,
+            description: record.description,
+            starts_at: record.starts_at,
+            ends_at: record.ends_at,
+            color: record.color,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+        }
+    }
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1182,6 +1212,61 @@ fn workspace_search_pages(
 
 
 
+
+#[tauri::command]
+fn workspace_list_events(
+    from: Option<String>,
+    to: Option<String>,
+    backend: State<'_, BackendState>,
+) -> Result<Vec<WorkspaceEventDto>, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.list_events(from.as_deref(), to.as_deref())
+        .map(|items| items.into_iter().map(WorkspaceEventDto::from).collect())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_create_event(
+    title: String,
+    description: String,
+    starts_at: String,
+    ends_at: Option<String>,
+    color: String,
+    backend: State<'_, BackendState>,
+) -> Result<i64, String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.create_event(&title, &description, &starts_at, ends_at.as_deref(), &color)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_save_event(
+    id: i64,
+    title: String,
+    description: String,
+    starts_at: String,
+    ends_at: Option<String>,
+    color: String,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.save_event(id, &title, &description, &starts_at, ends_at.as_deref(), &color)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn workspace_delete_event(
+    id: i64,
+    backend: State<'_, BackendState>,
+) -> Result<(), String> {
+    let repository = backend.workspace_repository.lock()
+        .map_err(|_| "Workspace database lock is unavailable.".to_string())?;
+    repository.delete_event(id).map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 fn workspace_list_canvas_nodes(
     backend: State<'_, BackendState>,
@@ -1723,6 +1808,10 @@ pub fn run() {
             workspace_archive_page,
             workspace_delete_page,
             workspace_search_pages,
+            workspace_list_events,
+            workspace_create_event,
+            workspace_save_event,
+            workspace_delete_event,
             workspace_list_canvas_nodes,
             workspace_create_canvas_node,
             workspace_save_canvas_node,
