@@ -219,6 +219,36 @@ impl WorkspaceRepository {
 
 
 
+
+#[derive(Debug, Clone)]
+pub struct WorkspaceFormRecord {
+    pub id: i64,
+    pub title: String,
+    pub description: String,
+    pub schema_json: String,
+    pub is_enabled: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct WorkspaceFormSubmissionRecord {
+    pub id: i64,
+    pub form_id: i64,
+    pub values_json: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct WorkspaceTemplateRecord {
+    pub id: i64,
+    pub name: String,
+    pub description: String,
+    pub template_json: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct WorkspaceEventRecord {
     pub id: i64,
@@ -348,6 +378,175 @@ impl WorkspaceRepository {
 
 
 
+
+
+    pub fn list_forms(&self) -> Result<Vec<WorkspaceFormRecord>, Box<dyn std::error::Error>> {
+        let mut statement = self.database.connection().prepare(
+            "SELECT id, title, description, schema_json, is_enabled, created_at, updated_at
+             FROM workspace_forms ORDER BY updated_at DESC, id DESC LIMIT 200",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(WorkspaceFormRecord {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                description: row.get(2)?,
+                schema_json: row.get(3)?,
+                is_enabled: row.get::<_, i64>(4)? != 0,
+                created_at: row.get(5)?,
+                updated_at: row.get(6)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn create_form(
+        &self,
+        title: &str,
+        description: &str,
+        schema_json: &str,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        let title = validate_text(title, "Form title", 120)?;
+        let description = validate_text_allow_empty(description, "Form description", 1000)?;
+        validate_json_object(schema_json, "Form schema")?;
+        self.database.connection().execute(
+            "INSERT INTO workspace_forms (title, description, schema_json)
+             VALUES (?1, ?2, ?3)",
+            params![title, description, schema_json],
+        )?;
+        let id = self.database.connection().last_insert_rowid();
+        self.database.connection().execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('form.created', 'form', ?1)",
+            params![id],
+        )?;
+        Ok(id)
+    }
+
+    pub fn set_form_enabled(&self, id: i64, enabled: bool) -> Result<(), Box<dyn std::error::Error>> {
+        let changed = self.database.connection().execute(
+            "UPDATE workspace_forms
+             SET is_enabled = ?1, updated_at = CURRENT_TIMESTAMP
+             WHERE id = ?2",
+            params![if enabled { 1_i64 } else { 0_i64 }, id],
+        )?;
+        if changed == 0 {
+            return Err("The form could not be found.".into());
+        }
+        Ok(())
+    }
+
+    pub fn delete_form(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
+        let changed = self.database.connection().execute(
+            "DELETE FROM workspace_forms WHERE id = ?1",
+            params![id],
+        )?;
+        if changed == 0 {
+            return Err("The form could not be found.".into());
+        }
+        Ok(())
+    }
+
+    pub fn submit_form(
+        &self,
+        form_id: i64,
+        values_json: &str,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        validate_json_object(values_json, "Form submission")?;
+        let transaction = self.database.connection().unchecked_transaction()?;
+        let enabled: Option<i64> = transaction.query_row(
+            "SELECT is_enabled FROM workspace_forms WHERE id = ?1",
+            params![form_id],
+            |row| row.get(0),
+        ).optional()?;
+        if enabled != Some(1) {
+            return Err("This form is unavailable or disabled.".into());
+        }
+        transaction.execute(
+            "INSERT INTO workspace_form_submissions (form_id, values_json)
+             VALUES (?1, ?2)",
+            params![form_id, values_json],
+        )?;
+        let id = transaction.last_insert_rowid();
+        transaction.execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('form.submitted', 'form_submission', ?1)",
+            params![id],
+        )?;
+        transaction.commit()?;
+        Ok(id)
+    }
+
+    pub fn list_form_submissions(
+        &self,
+        form_id: i64,
+    ) -> Result<Vec<WorkspaceFormSubmissionRecord>, Box<dyn std::error::Error>> {
+        let mut statement = self.database.connection().prepare(
+            "SELECT id, form_id, values_json, created_at
+             FROM workspace_form_submissions
+             WHERE form_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 1000",
+        )?;
+        let rows = statement.query_map(params![form_id], |row| {
+            Ok(WorkspaceFormSubmissionRecord {
+                id: row.get(0)?,
+                form_id: row.get(1)?,
+                values_json: row.get(2)?,
+                created_at: row.get(3)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn list_templates(&self) -> Result<Vec<WorkspaceTemplateRecord>, Box<dyn std::error::Error>> {
+        let mut statement = self.database.connection().prepare(
+            "SELECT id, name, description, template_json, created_at, updated_at
+             FROM workspace_templates ORDER BY updated_at DESC, id DESC LIMIT 300",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(WorkspaceTemplateRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                description: row.get(2)?,
+                template_json: row.get(3)?,
+                created_at: row.get(4)?,
+                updated_at: row.get(5)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn create_template(
+        &self,
+        name: &str,
+        description: &str,
+        template_json: &str,
+    ) -> Result<i64, Box<dyn std::error::Error>> {
+        let name = validate_text(name, "Template name", 120)?;
+        let description = validate_text_allow_empty(description, "Template description", 1000)?;
+        validate_json_object(template_json, "Template data")?;
+        self.database.connection().execute(
+            "INSERT INTO workspace_templates (name, description, template_json)
+             VALUES (?1, ?2, ?3)",
+            params![name, description, template_json],
+        )?;
+        let id = self.database.connection().last_insert_rowid();
+        self.database.connection().execute(
+            "INSERT INTO workspace_activity (event_type, entity_type, entity_id)
+             VALUES ('template.created', 'template', ?1)",
+            params![id],
+        )?;
+        Ok(id)
+    }
+
+    pub fn delete_template(&self, id: i64) -> Result<(), Box<dyn std::error::Error>> {
+        let changed = self.database.connection().execute(
+            "DELETE FROM workspace_templates WHERE id = ?1",
+            params![id],
+        )?;
+        if changed == 0 {
+            return Err("The template could not be found.".into());
+        }
+        Ok(())
+    }
 
     pub fn list_events(
         &self,
@@ -1566,6 +1765,53 @@ mod tests {
     }
 
 
+
+
+    #[test]
+    fn local_forms_keep_submissions_and_templates_in_sqlcipher() {
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("miora-workspace-forms-{nonce}.sqlite3"));
+        let store = WorkspaceRepository::open(&path, &[0xC8; 32]).unwrap();
+
+        let form_id = store.create_form(
+            "Reading log",
+            "Track books you read",
+            r#"{"fields":[{"id":"book","label":"Book","type":"text","required":true}]}"#,
+        ).unwrap();
+        assert_eq!(store.list_forms().unwrap().len(), 1);
+        let submission_id = store.submit_form(form_id, r#"{"book":"Dune"}"#).unwrap();
+        let submissions = store.list_form_submissions(form_id).unwrap();
+        assert_eq!(submissions.len(), 1);
+        assert_eq!(submissions[0].id, submission_id);
+        assert!(submissions[0].values_json.contains("Dune"));
+
+        store.set_form_enabled(form_id, false).unwrap();
+        assert!(store.submit_form(form_id, r#"{"book":"Foundation"}"#).is_err());
+        store.set_form_enabled(form_id, true).unwrap();
+
+        let template_id = store.create_template(
+            "Meeting notes",
+            "A simple meeting page",
+            r#"{"title":"Meeting notes","body":"# Agenda
+
+## Notes
+
+## Actions"}"#,
+        ).unwrap();
+        assert_eq!(store.list_templates().unwrap().len(), 1);
+        store.delete_template(template_id).unwrap();
+        assert!(store.list_templates().unwrap().is_empty());
+        store.delete_form(form_id).unwrap();
+        assert!(store.list_forms().unwrap().is_empty());
+
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+        for suffix in ["-wal", "-shm"] {
+            let mut sidecar = path.as_os_str().to_os_string();
+            sidecar.push(suffix);
+            let _ = std::fs::remove_file(std::path::PathBuf::from(sidecar));
+        }
+    }
 
     #[test]
     fn local_databases_store_typed_rows_and_saved_views() {
