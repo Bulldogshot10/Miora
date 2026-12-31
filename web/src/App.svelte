@@ -159,6 +159,14 @@
         {/if}
       </nav>
 
+      <button
+        class="module-toggle"
+        type="button"
+        onclick={() => { activeModule = activeModule === "cycle" ? "workspace" : "cycle"; }}
+      >
+        {activeModule === "cycle" ? "Workspace" : "Cycle"}
+      </button>
+
       <button class="theme-toggle" type="button" onclick={toggleMode} aria-label="Toggle light and dark mode" title="Toggle theme">
         <SunMoon size={19} strokeWidth={1.8} />
       </button>
