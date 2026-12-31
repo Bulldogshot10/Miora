@@ -1,0 +1,303 @@
+<script lang="ts">
+  import {
+    ArrowRight, FilePlus2, Link2, Save, Trash2, X,
+  } from "@lucide/svelte";
+  import {
+    createCanvasEdge,
+    createCanvasNode,
+    deleteCanvasEdge,
+    deleteCanvasNode,
+    listCanvasEdges,
+    listCanvasNodes,
+    saveCanvasNode,
+    type WorkspaceCanvasEdge,
+    type WorkspaceCanvasNode,
+  } from "$lib/workspace-canvas-api";
+
+  const COLORS = ["default", "rose", "blue", "green", "amber", "violet"];
+  let nodes: WorkspaceCanvasNode[] = [];
+  let edges: WorkspaceCanvasEdge[] = [];
+  let selectedId: number | null = null;
+  let linkFromId: number | null = null;
+  let titleDraft = "";
+  let bodyDraft = "";
+  let colorDraft = "default";
+  let error = "";
+  let message = "";
+  let loading = true;
+  let saving = false;
+  let boardElement: HTMLDivElement | undefined;
+  let dragOffset = { x: 0, y: 0 };
+
+  $: selectedNode = nodes.find(node => node.id === selectedId) ?? null;
+
+  import { onMount } from "svelte";
+  onMount(() => {
+    void refresh();
+  });
+
+  async function refresh() {
+    loading = true;
+    error = "";
+    try {
+      const [nextNodes, nextEdges] = await Promise.all([listCanvasNodes(), listCanvasEdges()]);
+      nodes = nextNodes;
+      edges = nextEdges;
+      if (selectedId !== null && !nodes.some(node => node.id === selectedId)) selectedId = null;
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      loading = false;
+    }
+  }
+
+  function openNode(node: WorkspaceCanvasNode) {
+    selectedId = node.id;
+    titleDraft = node.title;
+    bodyDraft = node.body;
+    colorDraft = node.color;
+  }
+
+  async function addNode() {
+    error = "";
+    try {
+      const id = await createCanvasNode({
+        pageId: null,
+        title: "New idea",
+        body: "",
+        x: 34 + (nodes.length % 4) * 310,
+        y: 34 + Math.floor(nodes.length / 4) * 220,
+        color: "default",
+      });
+      await refresh();
+      const node = nodes.find(item => item.id === id);
+      if (node) openNode(node);
+      message = "Canvas card created.";
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
+    }
+  }
+
+  async function saveSelected() {
+    if (!selectedNode || saving) return;
+    saving = true;
+    error = "";
+    try {
+      await saveCanvasNode({
+        id: selectedNode.id,
+        title: titleDraft.trim() || "Untitled",
+        body: bodyDraft,
+        x: selectedNode.x,
+        y: selectedNode.y,
+        color: colorDraft,
+      });
+      await refresh();
+      const updated = nodes.find(item => item.id === selectedId);
+      if (updated) openNode(updated);
+      message = "Canvas card saved locally.";
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function removeSelected() {
+    if (!selectedNode || !window.confirm("Delete this Canvas card and its connections?")) return;
+    try {
+      await deleteCanvasNode(selectedNode.id);
+      selectedId = null;
+      titleDraft = "";
+      bodyDraft = "";
+      await refresh();
+      message = "Canvas card deleted.";
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
+    }
+  }
+
+  function startDrag(event: DragEvent, node: WorkspaceCanvasNode) {
+    dragOffset = { x: event.offsetX, y: event.offsetY };
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", String(node.id));
+    }
+  }
+
+  function allowDrop(event: DragEvent) {
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  }
+
+  async function dropNode(event: DragEvent) {
+    event.preventDefault();
+    if (!boardElement || !event.dataTransfer) return;
+    const id = Number(event.dataTransfer.getData("text/plain"));
+    const node = nodes.find(item => item.id === id);
+    if (!node) return;
+    const bounds = boardElement.getBoundingClientRect();
+    const nextX = Math.max(8, event.clientX - bounds.left + boardElement.scrollLeft - dragOffset.x);
+    const nextY = Math.max(8, event.clientY - bounds.top + boardElement.scrollTop - dragOffset.y);
+    try {
+      await saveCanvasNode({
+        id,
+        title: node.title,
+        body: node.body,
+        x: nextX,
+        y: nextY,
+        color: node.color,
+      });
+      nodes = nodes.map(item => item.id === id ? { ...item, x: nextX, y: nextY } : item);
+      if (selectedId === id) openNode(nodes.find(item => item.id === id)!);
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
+    }
+  }
+
+  async function connectTo(node: WorkspaceCanvasNode) {
+    if (linkFromId === null) {
+      linkFromId = node.id;
+      message = "Choose another card to connect.";
+      return;
+    }
+    if (linkFromId === node.id) {
+      linkFromId = null;
+      message = "Connection cancelled.";
+      return;
+    }
+    try {
+      await createCanvasEdge(linkFromId, node.id);
+      linkFromId = null;
+      edges = await listCanvasEdges();
+      message = "Connection created.";
+      error = "";
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
+      linkFromId = null;
+    }
+  }
+
+  async function removeEdge(edge: WorkspaceCanvasEdge) {
+    try {
+      await deleteCanvasEdge(edge.id);
+      edges = edges.filter(item => item.id !== edge.id);
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
+    }
+  }
+
+  function connectedTitle(id: number): string {
+    return nodes.find(node => node.id === id)?.title ?? "Deleted card";
+  }
+</script>
+
+<section class="workspace-canvas-shell">
+  <header class="workspace-canvas-header">
+    <div>
+      <p class="workspace-eyebrow">LOCAL KNOWLEDGE BOARD</p>
+      <h2>Canvas</h2>
+      <p>Move idea cards around and connect related pages. All positions and links are stored locally.</p>
+    </div>
+    <div class="workspace-canvas-actions">
+      {#if linkFromId !== null}
+        <button class="workspace-secondary-button" type="button" onclick={() => { linkFromId = null; }}>
+          <X size={14} /> Cancel link
+        </button>
+      {/if}
+      <button class="workspace-primary-button" type="button" onclick={addNode}>
+        <FilePlus2 size={15} /> New card
+      </button>
+    </div>
+  </header>
+
+  {#if loading}
+    <div class="workspace-db-empty">Loading your Canvas…</div>
+  {:else}
+    <div class="workspace-canvas-board-wrap">
+      <div
+        class="workspace-canvas-board"
+        bind:this={boardElement}
+        ondragover={allowDrop}
+        ondrop={dropNode}
+      >
+        {#if nodes.length === 0}
+          <div class="workspace-canvas-first">
+            <h3>Start with an idea.</h3>
+            <p>Create cards, drag them around and connect them to build a local knowledge board.</p>
+            <button class="workspace-primary-button" type="button" onclick={addNode}>
+              <FilePlus2 size={15} /> Add first card
+            </button>
+          </div>
+        {/if}
+
+        {#each nodes as node (node.id)}
+          <button
+            type="button"
+            class:workspace-canvas-card-selected={selectedId === node.id}
+            class:workspace-canvas-card-connecting={linkFromId === node.id}
+            class={"workspace-canvas-card workspace-canvas-color-" + node.color}
+            style={"left:" + node.x + "px;top:" + node.y + "px;width:" + node.width + "px;min-height:" + node.height + "px"}
+            draggable="true"
+            ondragstart={(event) => startDrag(event, node)}
+            onclick={() => openNode(node)}
+          >
+            <span class="workspace-canvas-card-title">{node.title}</span>
+            <span class="workspace-canvas-card-body">{node.body || "Empty card"}</span>
+            <span class="workspace-canvas-card-id">#{node.id}</span>
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/if}
+
+  {#if selectedNode}
+    <section class="workspace-canvas-editor">
+      <div class="workspace-canvas-editor-fields">
+        <label>
+          <span>Card title</span>
+          <input bind:value={titleDraft} maxlength="160" />
+        </label>
+        <label>
+          <span>Content</span>
+          <textarea bind:value={bodyDraft} rows="3" maxlength="8000"></textarea>
+        </label>
+        <label>
+          <span>Color</span>
+          <select bind:value={colorDraft}>
+            {#each COLORS as color}<option value={color}>{color}</option>{/each}
+          </select>
+        </label>
+      </div>
+      <div class="workspace-canvas-editor-actions">
+        <button class="workspace-secondary-button" type="button" onclick={() => connectTo(selectedNode)}>
+          <Link2 size={14} /> Connect
+        </button>
+        <button class="workspace-primary-button" type="button" onclick={saveSelected} disabled={saving}>
+          <Save size={14} /> Save card
+        </button>
+        <button class="workspace-icon-button workspace-danger-button" type="button" onclick={removeSelected} aria-label="Delete card">
+          <Trash2 size={15} />
+        </button>
+      </div>
+    </section>
+  {/if}
+
+  {#if edges.length > 0}
+    <section class="workspace-canvas-connections">
+      <h3><Link2 size={15} /> Connections</h3>
+      {#each edges as edge (edge.id)}
+        <div>
+          <span>{connectedTitle(edge.fromNodeId)}</span>
+          <ArrowRight size={14} />
+          <span>{connectedTitle(edge.toNodeId)}</span>
+          <button class="workspace-icon-button workspace-danger-button" type="button" onclick={() => removeEdge(edge)} aria-label="Remove connection">
+            <Trash2 size={12} />
+          </button>
+        </div>
+      {/each}
+    </section>
+  {/if}
+
+  {#if message}<p class="workspace-status" role="status">{message}</p>{/if}
+  {#if error}<p class="workspace-error" role="alert">{error}</p>{/if}
+</section>
