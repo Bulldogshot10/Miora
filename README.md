@@ -34,7 +34,6 @@ A private space for notes, ideas, planning, and everyday organization.
 
 Miora does not need an account, cloud service, or analytics. On Android, your data is stored in an encrypted local database protected by Android Keystore. Cycle data stays separate from Workspace content. The Android release does not require internet access.
 
-Miora is designed for personal, on-device use. Cloud sync, live multi-device collaboration, remote publishing, third-party integrations, and AI features are not included.
 
 ## Development
 
