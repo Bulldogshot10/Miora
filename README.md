@@ -2,7 +2,7 @@
 
 **Understand your rhythm. Organize your life.**
 
-Miora is a private, offline-first app that brings menstrual cycle tracking and a personal workspace into one place. Track your cycle, write notes, organize projects, and plan your days. Your data stays on your device.
+Miora is a private, offline-first app that brings menstrual cycle tracking and a personal workspace into one place. Track your cycle, write notes, organize projects, and plan your days. Your data stays on your device. The interface supports light and dark themes and is designed for mobile screens.
 
 ## Features
 
