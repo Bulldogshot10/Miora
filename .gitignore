@@ -1,19 +1,84 @@
-/target/
+# Rust build output
+**/target/
+
+# Miora local data
 /.miora/
+*.sqlite
 *.sqlite3
-*.sqlite3-shm
-*.sqlite3-wal
+*.sqlite-*
+*.sqlite3-*
+*.db
+*.db-*
 
-# Web frontend
-/web/node_modules/
-/web/dist/
-/web/.svelte-kit/
-/web/coverage/
-
-# Tauri generated Android/iOS projects and build output
-/web/src-tauri/gen/
-/web/src-tauri/target/
-# Android signing material: never commit release keystores or generated credentials
+# Environment files and local secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
 *.jks
 *.keystore
+*.p12
+*.pfx
 keystore.properties
+key.properties
+
+# Node, Vite, and Svelte
+**/node_modules/
+**/dist/
+**/.svelte-kit/
+**/.vite/
+**/coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Tauri generated Android/iOS projects
+/web/src-tauri/gen/
+
+# Android and Gradle build output
+**/.gradle/
+**/build/
+local.properties
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.hprof
+
+# Logs, caches, and temporary files
+*.log
+logs/
+.cache/
+.turbo/
+.eslintcache
+.stylelintcache
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+
+# Test reports
+test-results/
+playwright-report/
+blob-report/
+
+# Operating system files
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# IDE and editor files
+.idea/
+*.iml
+*.swp
+*.swo
+*~
+
+# Keep Cargo.lock, package-lock.json, and committed Android Gradle lockfiles tracked.
